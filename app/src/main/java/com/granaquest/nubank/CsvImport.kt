@@ -63,7 +63,14 @@ object CsvImport {
             val n = NubankParser.norm(desc)
             val time = Budget.startOfDay(date) + 12 * 3600_000L
             if (isCard) {
-                // Na fatura, valores negativos são pagamentos/créditos: ignorados.
+                // Na fatura, valores negativos são pagamento da fatura (ignorado) ou estornos (abatem o gasto).
+                if (raw < 0 && n.startsWith("estorno")) {
+                    val name = Regex("\"(.+?)\"").find(cols[iDesc])?.groupValues?.get(1)
+                        ?: cols[iDesc].substringAfter("Estorno de", cols[iDesc]).trim()
+                    out += Txn(date = time, amount = -raw, description = "Estorno: ${NubankParser.clean(name)}", source = Source.CSV,
+                        needsReview = true, type = TxnType.REFUND, categoryId = Categorizer.guess(name, false, learned))
+                    continue
+                }
                 if (raw <= 0) continue
                 out += Txn(date = time, amount = raw, description = desc, source = Source.CSV, needsReview = true,
                     categoryId = Categorizer.guess(desc, false, learned))
@@ -75,6 +82,10 @@ object CsvImport {
                     val merchant = desc.substringAfter(" - ", desc).ifBlank { desc }
                     out += Txn(date = time, amount = -raw, description = merchant, source = Source.CSV, needsReview = true,
                         categoryId = if (saving) "reserva" else Categorizer.guess(merchant, transfer, learned))
+                } else if ("estorno" in n || "reembolso" in n) {
+                    val merchant = desc.substringAfter(" - ", desc).ifBlank { desc }
+                    out += Txn(date = time, amount = raw, description = "Estorno: $merchant", source = Source.CSV, needsReview = true,
+                        type = TxnType.REFUND, categoryId = Categorizer.guess(merchant, false, learned))
                 } else {
                     out += Txn(date = time, amount = raw, description = desc, source = Source.CSV, needsReview = true,
                         type = TxnType.INCOME, categoryId = "renda_extra")

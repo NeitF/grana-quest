@@ -156,6 +156,7 @@ fun FixedEditor(initial: FixedExpense?, month: String, onDismiss: () -> Unit, on
     var amount by remember { mutableStateOf(initial?.let { moneyInput(it.amount) } ?: "") }
     var day by remember { mutableStateOf((initial?.dueDay ?: 10).toString()) }
     var category by remember { mutableStateOf(initial?.categoryId ?: "moradia") }
+    var forget by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Novo gasto fixo" else "Editar gasto fixo") },
@@ -169,6 +170,11 @@ fun FixedEditor(initial: FixedExpense?, month: String, onDismiss: () -> Unit, on
                     modifier = Modifier.fillMaxWidth())
                 Text("Categoria", fontWeight = FontWeight.Bold)
                 CategoryPicker(Categories.expense, category) { category = it }
+                Muted("Cobranças com o nome parecido com \"${name.ifBlank { "…" }}\" são reconhecidas como este fixo e não contam em dobro.")
+                if (initial != null && !forget && (initial.matchKeys.isNotEmpty() || initial.excludes.isNotEmpty())) {
+                    if (initial.matchKeys.isNotEmpty()) Muted("Também reconheço: ${initial.matchKeys.joinToString(", ")}")
+                    TextButton(onClick = { forget = true }) { Text("Esquecer o que aprendi sobre este fixo") }
+                }
                 if (initial != null) {
                     TextButton(onClick = { onDelete(initial.id) }) { Text("Remover a partir deste mês", color = Bad) }
                 }
@@ -179,7 +185,8 @@ fun FixedEditor(initial: FixedExpense?, month: String, onDismiss: () -> Unit, on
             val d = day.toIntOrNull()
             Button(enabled = v != null && v > 0 && name.isNotBlank() && d != null && d in 1..31, onClick = {
                 onSave((initial ?: FixedExpense(name = "", amount = 0.0, categoryId = category, startMonth = month))
-                    .copy(name = name.trim(), amount = v!!, dueDay = d!!, categoryId = category))
+                    .copy(name = name.trim(), amount = v!!, dueDay = d!!, categoryId = category)
+                    .let { if (forget) it.copy(matchKeys = emptyList(), excludes = emptyList()) else it })
             }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },

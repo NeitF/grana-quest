@@ -195,3 +195,9 @@ fun KeyValue(label: String, value: String, valueColor: Color = MaterialTheme.col
 
 @Composable
 fun Gap(h: Int = 12) = Spacer(Modifier.height(h.dp))
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FlowRowCompat(content: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+}

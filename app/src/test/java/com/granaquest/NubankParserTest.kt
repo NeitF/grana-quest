@@ -77,12 +77,26 @@ class NubankParserTest {
             "Seu limite aumentou" to "Agora você tem R$ 5.000,00 de limite disponível.",
             "Fatura fechada" to "Sua fatura fechou em R$ 1.200,00 e vence dia 10.",
             "Nubank" to "Olá! Confira as novidades do app.",
-            "Estorno" to "O estorno de R$ 20,00 da compra em LOJA foi realizado.",
         )
         for ((t, x) in cases) {
             val r = NubankParser.parse(t, x)
             assertTrue("deveria ignorar '$t': veio $r", r is Result.Ignored)
         }
+    }
+
+    @Test fun refundNotification() {
+        val r = NubankParser.parse("Estorno", "O estorno de R$ 20,00 da compra em LOJA X foi realizado.")
+        assertTrue("$r", r is Result.Refund)
+        assertEquals("Loja X", (r as Result.Refund).merchant)
+    }
+
+    @Test fun installmentNotification() {
+        val r = expense("Compra aprovada", "Compra de R$ 600,00 APROVADA em LOJA BOA em 10x para o cartão com final 1234.")
+        assertEquals(10, r.installments)
+        assertEquals("Loja Boa", r.merchant)
+        val r2 = expense("Compra aprovada", "Compra de R$ 600,00 em 3x de R$ 200,00 APROVADA em LOJA BOA.")
+        assertEquals(3, r2.installments)
+        assertEquals(200.0, r2.perInstallment!!, 0.001)
     }
 
     @Test fun learnedRuleWins() {

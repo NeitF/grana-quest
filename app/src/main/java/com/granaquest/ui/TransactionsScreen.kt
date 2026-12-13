@@ -24,7 +24,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -56,6 +58,11 @@ import com.granaquest.data.TxnType
 import com.granaquest.data.confirmTxn
 import com.granaquest.data.deleteTxn
 import com.granaquest.data.saveTxn
+import com.granaquest.data.resolveFixedLink
+import com.granaquest.data.FixAction
+import com.granaquest.data.FixedMatcher
+import com.granaquest.data.LINK_BY_AMOUNT
+import com.granaquest.data.LINK_MISMATCH
 import com.granaquest.logic.Budget
 import java.time.LocalDate
 import java.time.LocalTime
@@ -104,12 +111,17 @@ fun TransactionsScreen(data: AppData, repo: Repository, reviewOnly: Boolean, onF
                         Row(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
                             Text(dayLabel(day), Modifier.weight(1f), fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val spent = txs.filter { it.type == TxnType.EXPENSE }.sumOf { it.amount }
+                            val spent = txs.sumOf { Budget.signed(it) }
                             if (spent > 0) Muted("-${money(spent)}")
                         }
                     }
                     items(txs, key = { it.id }) { t ->
-                        TxnRow(t, data, onClick = { editing = t }, onConfirm = { repo.update { it.confirmTxn(t.id) } })
+                        TxnRow(
+                            t, data,
+                            onClick = { editing = t },
+                            onConfirm = { repo.update { it.confirmTxn(t.id) } },
+                            onResolve = { action -> repo.update { it.resolveFixedLink(t.id, action) } },
+                        )
                     }
                 }
             }
@@ -127,16 +139,17 @@ fun TransactionsScreen(data: AppData, repo: Repository, reviewOnly: Boolean, onF
             data = data,
             defaultMonth = month,
             onDismiss = { creating = false; editing = null },
-            onSave = { old, new -> repo.update { it.saveTxn(old, new) }; creating = false; editing = null },
+            onSave = { old, new, updateFixed -> repo.update { it.saveTxn(old, new, updateFixed) }; creating = false; editing = null },
             onDelete = { id -> repo.update { it.deleteTxn(id) }; editing = null },
         )
     }
 }
 
 @Composable
-private fun TxnRow(t: Txn, data: AppData, onClick: () -> Unit, onConfirm: () -> Unit) {
+private fun TxnRow(t: Txn, data: AppData, onClick: () -> Unit, onConfirm: () -> Unit, onResolve: (FixAction) -> Unit) {
     val c = Categories.byId(t.categoryId)
-    val fixedName = t.fixedId?.let { id -> data.fixed.firstOrNull { it.id == id }?.name }
+    val fixed = t.fixedId?.let { id -> data.fixed.firstOrNull { it.id == id } }
+    val fixedName = fixed?.name
     SectionCard(Modifier.padding(vertical = 4.dp).clickable { onClick() }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(c.emoji, fontSize = 24.sp)
@@ -151,16 +164,42 @@ private fun TxnRow(t: Txn, data: AppData, onClick: () -> Unit, onConfirm: () -> 
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                val income = t.type == TxnType.INCOME
+                val back = t.type != TxnType.EXPENSE
                 Text(
-                    (if (income) "+" else "-") + money(t.amount),
+                    (if (back) "+" else "-") + money(t.amount),
                     fontWeight = FontWeight.Bold,
-                    color = if (income) Good else MaterialTheme.colorScheme.onSurface,
+                    color = if (back) Good else MaterialTheme.colorScheme.onSurface,
                 )
+                if (t.type == TxnType.REFUND) Muted("estorno")
             }
-            if (t.needsReview) {
+            if (t.needsReview && t.linkNote == null) {
                 Spacer(Modifier.width(8.dp))
                 FilledTonalIconButton(onClick = onConfirm) { Icon(Icons.Filled.Check, "Confirmar") }
+            }
+        }
+        if (fixed != null && t.linkNote == LINK_MISMATCH) {
+            Gap(8)
+            Text(
+                "Parece ser o fixo \"${fixed.name}\" (${money(fixed.amount)}), mas veio ${money(t.amount)}. O que aconteceu?",
+                style = MaterialTheme.typography.bodySmall, color = Warn,
+            )
+            Gap(4)
+            FlowRowCompat {
+                FilledTonalButton(onClick = { onResolve(FixAction.UPDATE_FIXED) }) { Text("Preço mudou: usar ${money(t.amount)}") }
+                OutlinedButton(onClick = { onResolve(FixAction.THIS_MONTH) }) { Text("É o fixo, só este mês") }
+                OutlinedButton(onClick = { onResolve(FixAction.NOT_FIXED) }) { Text("É outra cobrança") }
+            }
+        }
+        if (fixed != null && t.linkNote == LINK_BY_AMOUNT) {
+            Gap(8)
+            Text(
+                "Vinculei ao fixo \"${fixed.name}\" porque o valor é igual. Está certo?",
+                style = MaterialTheme.typography.bodySmall, color = Warn,
+            )
+            Gap(4)
+            FlowRowCompat {
+                FilledTonalButton(onClick = { onResolve(FixAction.THIS_MONTH) }) { Text("Sim, é ${fixed.name}") }
+                OutlinedButton(onClick = { onResolve(FixAction.NOT_FIXED) }) { Text("Não, é outra cobrança") }
             }
         }
         if (t.needsReview && t.type == TxnType.INCOME) {
@@ -177,9 +216,10 @@ fun TxnEditor(
     data: AppData,
     defaultMonth: String,
     onDismiss: () -> Unit,
-    onSave: (Txn?, Txn) -> Unit,
+    onSave: (Txn?, Txn, Boolean) -> Unit,
     onDelete: (String) -> Unit,
 ) {
+    var updateFixed by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val today = LocalDate.now()
     val defaultDate = if (Budget.monthOf(today) == defaultMonth) today else YearMonth.parse(defaultMonth).atDay(1)
@@ -210,6 +250,10 @@ fun TxnEditor(
                     FilterChip(selected = type == TxnType.INCOME, onClick = {
                         type = TxnType.INCOME; category = "renda_extra"; fixedId = null
                     }, label = { Text("💰 Entrada") })
+                    FilterChip(selected = type == TxnType.REFUND, onClick = {
+                        type = TxnType.REFUND; fixedId = null
+                        if (Categories.byId(category).kind == com.granaquest.data.Kind.RENDA) category = "outros"
+                    }, label = { Text("↩️ Estorno") })
                 }
                 MoneyField(amount, { amount = it }, "Valor")
                 OutlinedTextField(desc, { desc = it }, label = { Text("Descrição") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -225,9 +269,19 @@ fun TxnEditor(
                         FilterChip(selected = fixedId == null, onClick = { fixedId = null }, label = { Text("Não") })
                         fixedOptions.forEach { f ->
                             FilterChip(selected = fixedId == f.id, onClick = { fixedId = f.id; category = f.categoryId },
-                                label = { Text(f.name) })
+                                label = { Text("${f.name} · ${money(f.amount)}") })
                         }
                     }
+                    val chosen = fixedOptions.firstOrNull { it.id == fixedId }
+                    val v = parseMoney(amount)
+                    if (chosen != null && v != null && !FixedMatcher.close(v, chosen.amount)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("O valor do fixo é ${money(chosen.amount)}. Atualizar para ${money(v)}?",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = updateFixed, onCheckedChange = { updateFixed = it })
+                        }
+                    }
+                    if (chosen != null) Muted("Vou lembrar que \"${initial?.description ?: desc}\" é ${chosen.name} nas próximas cobranças.")
                 }
                 if (initial != null) {
                     TextButton(onClick = { confirmDelete = true }) { Text("Excluir lançamento", color = Bad) }
@@ -250,7 +304,7 @@ fun TxnEditor(
                     type = type,
                     fixedId = if (type == TxnType.EXPENSE) fixedId else null,
                     needsReview = false,
-                ))
+                ), updateFixed && type == TxnType.EXPENSE && fixedId != null)
             }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },

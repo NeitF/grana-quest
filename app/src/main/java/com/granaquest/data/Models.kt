@@ -10,7 +10,7 @@ fun newId(): String = UUID.randomUUID().toString()
 enum class Kind { ESSENCIAL, ESTILO, EDUCACAO, DOACAO, RESERVA, INVESTIMENTO, RENDA }
 
 @Serializable
-enum class TxnType { EXPENSE, INCOME }
+enum class TxnType { EXPENSE, INCOME, REFUND }
 
 @Serializable
 enum class Source { MANUAL, NUBANK, CSV }
@@ -29,7 +29,12 @@ data class Txn(
     /** Se este lançamento é o pagamento de um gasto fixo. */
     val fixedId: String? = null,
     val raw: String? = null,
+    /** Como foi vinculado ao fixo: null = certeza, [LINK_MISMATCH] ou [LINK_BY_AMOUNT] = aguarda sua resposta. */
+    val linkNote: String? = null,
 )
+
+const val LINK_MISMATCH = "mismatch"
+const val LINK_BY_AMOUNT = "by_amount"
 
 @Serializable
 data class IncomeSource(
@@ -49,6 +54,10 @@ data class FixedExpense(
     val startMonth: String,
     /** Último mês (yyyy-MM) em que vale; null = continua valendo. */
     val endMonth: String? = null,
+    /** Nomes de cobrança aprendidos (ex.: "joao silva" para o Pix da guitarra). */
+    val matchKeys: List<String> = emptyList(),
+    /** "nome|centavos" que você disse que NÃO são este fixo. */
+    val excludes: List<String> = emptyList(),
 )
 
 @Serializable

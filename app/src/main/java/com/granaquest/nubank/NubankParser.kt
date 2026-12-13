@@ -11,7 +11,15 @@ object NubankParser {
     const val PACKAGE = "com.nu.production"
 
     sealed interface Result {
-        data class Expense(val amount: Double, val merchant: String, val transfer: Boolean) : Result
+        /** [installments] > 1 = compra parcelada; [amount] é o total, [perInstallment] o valor da parcela se veio no texto. */
+        data class Expense(
+            val amount: Double,
+            val merchant: String,
+            val transfer: Boolean,
+            val installments: Int = 1,
+            val perInstallment: Double? = null,
+        ) : Result
+        data class Refund(val amount: Double, val merchant: String) : Result
         data class Income(val amount: Double, val from: String) : Result
         data class Saving(val amount: Double) : Result
         data class Ignored(val reason: String) : Result
@@ -20,9 +28,12 @@ object NubankParser {
     private val amountRe = Regex("""R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)""")
 
     private val NEGATIVE = listOf(
-        "recusad", "negad", "nao aprovad", "nao foi aprovad", "nao autorizad", "cancelad",
-        "estorn", "reembols", "devolvid", "devolucao", "falhou", "nao concluid",
+        "recusad", "negad", "nao aprovad", "nao foi aprovad", "nao autorizad", "falhou", "nao concluid",
     )
+    private val REFUND = listOf("estorn", "reembols", "devolvid", "devolucao", "cancelad")
+    private val installmentsRe = Regex("""\b(\d{1,2})\s*(?:x\b|vezes|parcelas)""", RegexOption.IGNORE_CASE)
+    private val perInstallmentRe =
+        Regex("""\b\d{1,2}\s*x\s*de\s*R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)""", RegexOption.IGNORE_CASE)
     private val SAVING = listOf("guardou", "guardad", "caixinha", "aplicou", "aplicacao", "investiu")
     private val INCOME = listOf("recebeu", "recebid", "deposito", "chegou", "caiu na sua conta")
     private val SOFT_IGNORE = listOf(
@@ -55,7 +66,10 @@ object NubankParser {
         if (amount <= 0) return Result.Ignored("valor zero")
 
         val n = norm("$t. $x")
-        NEGATIVE.firstOrNull { it in n }?.let { return Result.Ignored("não aprovada/estornada ($it)") }
+        NEGATIVE.firstOrNull { it in n }?.let { return Result.Ignored("não aprovada ($it)") }
+        if (REFUND.any { it in n }) {
+            return Result.Refund(amount, counterpartExpense(src) ?: counterpartIncome(src) ?: t.ifBlank { "Nubank" })
+        }
         if ("fatura" in n && "compra" !in n) return Result.Ignored("aviso ou pagamento de fatura")
         if ("resgat" in n) return Result.Ignored("resgate de caixinha")
         if (SAVING.any { it in n }) return Result.Saving(amount)
@@ -70,10 +84,12 @@ object NubankParser {
             if (GENERIC_EXPENSE.none { it in n }) return Result.Ignored("tipo de notificação não reconhecido")
         }
         val transfer = "pix" in n || "transferencia" in n || "enviou" in n
-        return Result.Expense(amount, counterpartExpense(src) ?: t.ifBlank { "Nubank" }, transfer)
+        val parts = installmentsRe.find(src)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 2..48 && !transfer } ?: 1
+        val per = if (parts > 1) perInstallmentRe.find(src)?.groupValues?.get(1)?.let(::toDouble) else null
+        return Result.Expense(amount, counterpartExpense(src) ?: t.ifBlank { "Nubank" }, transfer, parts, per)
     }
 
-    private val STOP = """(?=\s+(?:para|com|no|usando|pelo)\s+(?:o\s+|seu\s+)?cart|\s+no\s+valor|\s+de\s+R\$|\s+foi\b|\s+com\s+sucesso|\s+às?\s+\d|\.\s|\.$|,\s|$)"""
+    private val STOP = """(?=\s+(?:em\s+)?\d{1,2}\s*x\b|\s+(?:para|com|no|usando|pelo)\s+(?:o\s+|seu\s+)?cart|\s+no\s+valor|\s+de\s+R\$|\s+foi\b|\s+com\s+sucesso|\s+às?\s+\d|\.\s|\.$|,\s|$)"""
     private val expensePatterns = listOf(
         Regex("""aprovad[ao]\s+(?:em|no|na)\s+(.+?)$STOP""", RegexOption.IGNORE_CASE),
         Regex("""\bem\s+(?!\d+x\b)(.+?)$STOP""", RegexOption.IGNORE_CASE),
@@ -100,8 +116,14 @@ object NubankParser {
         return if (letters.isNotEmpty() && letters.all { it.isUpperCase() }) titleCase(c) else c
     }
 
-    private fun titleCase(s: String) = s.lowercase().split(' ').joinToString(" ") { w ->
-        val i = w.indexOfFirst { it.isLetter() }
-        if (i < 0) w else w.substring(0, i) + w[i].titlecase() + w.substring(i + 1)
+    /** "PAG*STEAM" -> "Pag*Steam": maiúscula no início de cada pedaço de letras. */
+    private fun titleCase(s: String): String {
+        val sb = StringBuilder()
+        var prevLetter = false
+        for (c in s.lowercase()) {
+            sb.append(if (c.isLetter() && !prevLetter) c.titlecase() else c.toString())
+            prevLetter = c.isLetter() || c.isDigit()
+        }
+        return sb.toString()
     }
 }

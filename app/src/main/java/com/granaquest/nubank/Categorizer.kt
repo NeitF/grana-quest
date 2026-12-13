@@ -6,7 +6,8 @@ object Categorizer {
         listOf(
             "netflix", "spotify", "amazon prime", "primevideo", "prime video", "disney", "hbo", "max.com",
             "globoplay", "youtube", "deezer", "apple.com", "google one", "icloud", "chatgpt", "openai",
-            "claude.ai", "anthropic", "crunchyroll", "paramount", "game pass", "playstation plus",
+            "claude.ai", "anthropic", "crunchyro", "paramount", "game pass", "playstation plus",
+            "amazonprime", "adobe", "nordvpn", "nord vpn", "dl spotify",
         ) to "assinaturas",
         listOf(
             "ifood", "rappi", "restaurante", "lanchonete", "burger", "pizza", "mcdonald", "subway",
@@ -31,6 +32,7 @@ object Categorizer {
         listOf(
             "farmacia", "drogaria", "droga raia", "drogasil", "pague menos", "panvel", "pacheco", "nissei",
             "hospital", "clinica", "laboratorio", "dentista", "unimed", "odonto", "consulta", "hapvida",
+            "vittude", "psicolog", "psiquiatr", "terapia", "zenklub",
         ) to "saude",
         listOf(
             "steam", "playstation", "nintendo", "xbox", "cinema", "cinemark", "ingresso", "sympla",
@@ -43,13 +45,13 @@ object Categorizer {
         listOf("aluguel", "imobiliaria", "quintoandar", "quinto andar") to "moradia",
         listOf(
             "escola", "faculdade", "universidade", "curso", "udemy", "alura", "hotmart", "livraria",
-            "kindle", "coursera", "duolingo",
+            "kindle", "coursera", "duolingo", "literatura", "livro", "kiwify",
         ) to "educacao",
         listOf(
             "salao", "barbearia", "barber", "cabeleireiro", "estetica", "academia", "smartfit",
             "smart fit", "bluefit", "gympass", "wellhub", "boticario", "natura", "sephora",
         ) to "pessoal",
-        listOf("iptu", "ipva", "detran", "seguro", "receita federal", "darf") to "impostos",
+        listOf("iptu", "ipva", "detran", "seguro", "allianz", "porto seg", "receita federal", "darf") to "impostos",
         listOf(
             "hotel", "airbnb", "booking", "decolar", "latam", "gol linhas", "azul linhas", "voeazul",
             "123milhas", "hurb", "pousada",

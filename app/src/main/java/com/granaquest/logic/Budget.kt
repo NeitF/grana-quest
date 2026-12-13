@@ -57,6 +57,13 @@ object Budget {
 
     fun kindOf(t: Txn): Kind = Categories.byId(t.categoryId).kind
 
+    /** Quanto o lançamento pesa nos potes: gasto soma, estorno devolve, entrada não entra. */
+    fun signed(t: Txn): Double = when (t.type) {
+        TxnType.EXPENSE -> t.amount
+        TxnType.REFUND -> -t.amount
+        TxnType.INCOME -> 0.0
+    }
+
     fun income(d: AppData, m: String): Double =
         d.incomes.sumOf { it.amount } +
             d.txns.filter { it.type == TxnType.INCOME && !it.needsReview && monthOf(it.date) == m }.sumOf { it.amount }
@@ -70,7 +77,7 @@ object Budget {
             if (i >= 0) used[i] += v
         }
         val monthTx = d.txns.filter { monthOf(it.date) == m }
-        monthTx.filter { it.type == TxnType.EXPENSE && it.fixedId == null }.forEach { add(kindOf(it), it.amount) }
+        monthTx.filter { it.fixedId == null }.forEach { add(kindOf(it), signed(it)) }
 
         val active = d.fixed.filter { isActive(it, m) }
         var fixedTotal = 0.0
@@ -101,9 +108,9 @@ object Budget {
 
     private fun variableByDay(d: AppData): Map<LocalDate, Double> =
         d.txns.asSequence()
-            .filter { it.type == TxnType.EXPENSE && it.fixedId == null && !Categories.isFuture(kindOf(it)) }
+            .filter { it.type != TxnType.INCOME && it.fixedId == null && !Categories.isFuture(kindOf(it)) }
             .groupBy { dateOf(it.date) }
-            .mapValues { (_, v) -> v.sumOf { it.amount } }
+            .mapValues { (_, v) -> v.sumOf { signed(it) } }
 
     /** Dias seguidos (até hoje) em que os gastos variáveis ficaram dentro do orçamento diário. */
     fun streak(d: AppData, today: LocalDate): Int {

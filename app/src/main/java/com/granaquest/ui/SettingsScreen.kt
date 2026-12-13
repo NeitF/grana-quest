@@ -105,8 +105,13 @@ fun SettingsScreen(data: AppData, repo: Repository, onUpdateFound: (Updater.Rele
         val list = CsvImport.parse(text, repo.data.value.settings.merchantRules)
         if (list.isEmpty()) return@rememberLauncherForActivityResult toast(context, "Nenhum lançamento reconhecido no CSV")
         var added = 0
+        val before = repo.data.value.txns.map { it.id }.toSet()
         repo.update { d -> d.importTxns(list).also { added = it.second }.first }
-        toast(context, "$added lançamentos importados (${list.size - added} já existiam)")
+        val fresh = repo.data.value.txns.filter { it.id !in before }
+        val fixedOk = fresh.count { it.fixedId != null && it.linkNote == null }
+        val ask = fresh.count { it.linkNote != null }
+        toast(context, "$added importados (${list.size - added} já existiam) · $fixedOk reconhecidos como fixos" +
+            if (ask > 0) " · $ask perguntas para você em Gastos" else "")
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
