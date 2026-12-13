@@ -201,3 +201,41 @@ fun Gap(h: Int = 12) = Spacer(Modifier.height(h.dp))
 fun FlowRowCompat(content: @Composable () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
+
+/** Barra de limite em duas partes: o que já saiu (cheio) e o que ainda vai sair (mais claro). */
+@Composable
+fun MeterBar(spent: Double, pending: Double, limit: Double, color: Color, height: Int = 10) {
+    val total = maxOf(limit, spent + pending, 0.01)
+    val s = (spent.coerceAtLeast(0.0) / total).toFloat()
+    val p = (pending.coerceAtLeast(0.0) / total).toFloat()
+    Row(
+        Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (s > 0.001f) Box(Modifier.weight(s).height(height.dp).background(color))
+        if (p > 0.001f) Box(Modifier.weight(p).height(height.dp).background(color.copy(alpha = 0.38f)))
+        val rest = 1f - s - p
+        if (rest > 0.001f) Spacer(Modifier.weight(rest))
+    }
+}
+
+/** Barra fina de uma soma dividida em partes, com 2dp de respiro entre elas. */
+@Composable
+fun SegmentBar(parts: List<Pair<Double, Color>>, height: Int = 10) {
+    val shown = parts.filter { it.first > 0.0 }
+    val total = shown.sumOf { it.first }
+    if (total <= 0) return
+    Row(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        shown.forEach { (v, c) ->
+            Box(Modifier.weight((v / total).toFloat().coerceAtLeast(0.002f)).height(height.dp).clip(RoundedCornerShape(50)).background(c))
+        }
+    }
+}
+
+/** Cores das partes da renda (paleta categórica para tema escuro, na ordem fixa). */
+object Slice {
+    val Essencial = Color(0xFF338CED)
+    val Estilo = Color(0xFFE76624)
+    val Guardado = Color(0xFF00A888)
+    val AFixos = Color(0xFFD28E05)
+}

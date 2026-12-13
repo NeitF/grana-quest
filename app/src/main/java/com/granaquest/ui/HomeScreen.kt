@@ -34,6 +34,14 @@ import com.granaquest.ResumeTick
 import com.granaquest.data.AppData
 import com.granaquest.data.Repository
 import com.granaquest.logic.BucketStatus
+import com.granaquest.logic.MonthSummary
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 import com.granaquest.logic.Budget
 import com.granaquest.logic.Game
 import com.granaquest.nubank.NubankListenerService
@@ -160,6 +168,7 @@ fun HomeScreen(
         }
 
         if (s.income > 0) {
+            IncomeCard(s)
             s.buckets.forEach { b -> BucketCard(b, onClick = { openBucket = b.bucket.id }) }
             ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths)
         }
@@ -190,11 +199,11 @@ private fun BucketCard(b: BucketStatus, onClick: () -> Unit) {
             b.ratio > 0.85 -> Warn
             else -> MaterialTheme.colorScheme.primary
         }
-        Bar(b.ratio.toFloat(), color)
+        MeterBar(b.spent, b.pending, b.limit, color)
         Gap(6)
         Row {
             Text(
-                if (b.bucket.isFuture) "Guardado ${money(b.used)}" else "Usado ${money(b.used)}",
+                if (b.bucket.isFuture) "Guardado ${money(b.spent)}" else "Usado ${money(b.spent)}",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
             )
             Text(
@@ -203,13 +212,79 @@ private fun BucketCard(b: BucketStatus, onClick: () -> Unit) {
                     b.bucket.isFuture -> "faltam ${money(b.remaining)}"
                     b.over -> "${money(-b.remaining)} acima"
                     else -> "sobram ${money(b.remaining)}"
-                },
+                } + if (b.pending > 0.005) " (previsto)" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (b.over) Bad else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (b.pending > 0.005) {
+            Gap(4)
+            Text(
+                (if (b.bucket.isFuture) "Previsto guardar " else "Previsto no mês ") + money(b.used),
+                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+            )
+            Muted("inclui ${money(b.pending)} de fixos a pagar: ${namesShort(b.pendingNames)}")
+        }
         Gap(6)
         Muted(if (b.bucket.isFuture) "Toque para ver o que entrou ›" else "Toque para ver os lançamentos e analisar ›")
+    }
+}
+
+private fun namesShort(names: List<String>): String =
+    if (names.size <= 3) names.joinToString(", ") else names.take(2).joinToString(", ") + " e mais ${names.size - 2}"
+
+/** Quanto da renda do mês sobra, contando gastos, dinheiro guardado e os fixos que ainda vão cair. */
+@Composable
+private fun IncomeCard(s: MonthSummary) {
+    val spend = s.spendBuckets
+    val spendParts: List<Triple<String, Double, Color>> = if (spend.size <= 2) {
+        spend.mapIndexed { i, b -> Triple(b.bucket.name, b.spent, if (i == 0) Slice.Essencial else Slice.Estilo) }
+    } else {
+        listOf(Triple("Gastos", spend.sumOf { it.spent }, Slice.Essencial))
+    }
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val parts = spendParts +
+        Triple("Guardado", s.futureBuckets.sumOf { it.spent }, Slice.Guardado) +
+        Triple("Fixos a pagar", s.pendingFixed, Slice.AFixos) +
+        Triple("Sobra", s.leftover.coerceAtLeast(0.0), track)
+    val whole = maxOf(s.income, parts.sumOf { it.second.coerceAtLeast(0.0) })
+
+    SectionCard {
+        Title("💰 Para onde vai sua renda")
+        Muted("Renda de ${monthLabel(s.month).substringBefore(" ").lowercase(PtBr)}: ${money(s.income)}")
+        Gap(8)
+        val ok = s.leftover >= 0
+        Text(if (ok) "Sobram no fim do mês" else "Faltam no fim do mês", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            money(kotlin.math.abs(s.leftover)),
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.Bold,
+            color = if (ok) Good else Bad,
+        )
+        Muted(
+            if (s.pendingFixed > 0.005) "já contando ${money(s.pendingFixed)} de fixos que ainda vão cair"
+            else "todos os fixos do mês já foram pagos",
+        )
+        Gap(12)
+        SegmentBar(parts.map { it.second.coerceAtLeast(0.0) to it.third })
+        Gap(10)
+        parts.forEach { (name, v, c) ->
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(c))
+                Spacer(Modifier.width(8.dp))
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(money(v), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (whole > 0) "%d%%".format((v.coerceAtLeast(0.0) / whole * 100).roundToInt()) else "",
+                    Modifier.width(44.dp), textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (!ok) {
+            Gap(4)
+            Muted("Os gastos e o que você guardou passam da renda do mês.")
+        }
     }
 }
 

@@ -15,7 +15,18 @@ import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.math.max
 
-data class BucketStatus(val bucket: Bucket, val limit: Double, val used: Double) {
+/**
+ * [used] é o previsto para o mês: o que já saiu + os fixos que ainda vão ser debitados ([pending]).
+ * [spent] é só o que já saiu.
+ */
+data class BucketStatus(
+    val bucket: Bucket,
+    val limit: Double,
+    val used: Double,
+    val pending: Double = 0.0,
+    val pendingNames: List<String> = emptyList(),
+) {
+    val spent: Double get() = used - pending
     val remaining: Double get() = limit - used
     val ratio: Double get() = if (limit <= 0.0) (if (used > 0) 1.0 else 0.0) else used / limit
     val over: Boolean get() = !bucket.isFuture && used > limit + 0.005
@@ -42,6 +53,11 @@ data class MonthSummary(
     val futureDone: Double get() = futureBuckets.sumOf { it.used }
     val allWithinLimits: Boolean get() = spendBuckets.none { it.over }
     val futureGoalMet: Boolean get() = futureBuckets.isNotEmpty() && futureBuckets.all { it.goalMet }
+
+    /** Fixos que ainda vão ser debitados neste mês. */
+    val pendingFixed: Double get() = buckets.sumOf { it.pending }
+    /** Quanto da renda sobra no fim do mês, contando gastos, dinheiro guardado e fixos a pagar. */
+    val leftover: Double get() = income - buckets.sumOf { it.used }
 }
 
 /** Uma linha do detalhe de um pote: um lançamento do mês ou um gasto fixo. */
@@ -85,9 +101,12 @@ object Budget {
         val strat = Strategies.resolve(d.settings)
         val inc = income(d, m)
         val used = DoubleArray(strat.buckets.size)
-        fun add(kind: Kind, v: Double) {
+        val pending = DoubleArray(strat.buckets.size)
+        val pendingNames = List(strat.buckets.size) { ArrayList<String>() }
+        fun add(kind: Kind, v: Double): Int {
             val i = strat.buckets.indexOfFirst { kind in it.kinds }
             if (i >= 0) used[i] += v
+            return i
         }
         val monthTx = d.txns.filter { monthOf(it.date) == m }
         monthTx.filter { it.fixedId == null }.forEach { add(kindOf(it), signed(it)) }
@@ -103,9 +122,15 @@ object Budget {
             if (p != null) paid++
             val kind = Categories.byId(f.categoryId).kind
             if (!Categories.isFuture(kind)) fixedSpend += v
-            add(kind, v)
+            val i = add(kind, v)
+            if (p == null && i >= 0) {
+                pending[i] += v
+                pendingNames[i] += f.name
+            }
         }
-        val buckets = strat.buckets.mapIndexed { i, b -> BucketStatus(b, inc * b.percent / 100.0, used[i]) }
+        val buckets = strat.buckets.mapIndexed { i, b ->
+            BucketStatus(b, inc * b.percent / 100.0, used[i], pending[i], pendingNames[i])
+        }
         return MonthSummary(m, strat, inc, buckets, monthTx.count { it.needsReview }, fixedTotal, paid, active.size, fixedSpend)
     }
 

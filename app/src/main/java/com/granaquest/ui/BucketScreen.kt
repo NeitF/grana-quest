@@ -90,13 +90,17 @@ fun BucketScreen(data: AppData, repo: Repository, bucketId: String, initialMonth
                 if (bs.over) Pill("ESTOUROU", Bad)
             }
             Gap(10)
-            Bar(bs.ratio.toFloat(), if (bs.over) Bad else if (bs.bucket.isFuture) Gold else MaterialTheme.colorScheme.primary)
+            MeterBar(bs.spent, bs.pending, bs.limit, if (bs.over) Bad else if (bs.bucket.isFuture) Gold else MaterialTheme.colorScheme.primary)
             Gap(6)
-            KeyValue(if (bs.bucket.isFuture) "Guardado" else "Usado", money(bs.used))
+            KeyValue(if (bs.bucket.isFuture) "Guardado" else "Usado", money(bs.spent))
+            if (bs.pending > 0.005) {
+                KeyValue("Fixos a pagar", money(bs.pending))
+                KeyValue(if (bs.bucket.isFuture) "Previsto guardar" else "Previsto no mês", money(bs.used))
+            }
             KeyValue(if (bs.bucket.isFuture) "Meta" else "Limite", money(bs.limit))
             if (!bs.bucket.isFuture) {
                 KeyValue(
-                    if (bs.remaining >= 0) "Sobra" else "Acima do limite",
+                    (if (bs.remaining >= 0) "Sobra" else "Acima do limite") + if (bs.pending > 0.005) " (previsto)" else "",
                     money(kotlin.math.abs(bs.remaining)),
                     if (bs.remaining >= 0) Good else Bad,
                 )

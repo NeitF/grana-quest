@@ -53,6 +53,10 @@ class UiSmokeTest {
         }
 
         rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("💰 Para onde vai sua renda").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Sobram no fim do mês").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Fixos a pagar").onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("inclui R$ 1.500,00 de fixos a pagar: Aluguel").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Essenciais · 50%").performScrollTo().assertIsDisplayed()
 
         // Tocar no pote abre os lançamentos do mês
