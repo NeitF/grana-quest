@@ -55,6 +55,18 @@ class UiSmokeTest {
         rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Essenciais · 50%").performScrollTo().assertIsDisplayed()
 
+        // Tocar no pote abre os lançamentos do mês
+        rule.onNodeWithText("Essenciais · 50%").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Por categoria").assertIsDisplayed()
+        rule.onAllNodesWithText("Aluguel").onFirst().performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Supermercado Bom Preco").onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("✨ Análise com Claude").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Salvar chave").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("‹ Início").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
+
         rule.onNodeWithText("Gastos").performClick()
         rule.onNodeWithText("Para conferir (3)").assertIsDisplayed()
 

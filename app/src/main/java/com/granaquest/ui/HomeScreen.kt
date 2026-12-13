@@ -18,7 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +55,12 @@ fun HomeScreen(
     val player = remember(data, today) { Game.player(data, today) }
     val tick = ResumeTick.value
     val listening = remember(tick) { NubankListenerService.isEnabled(context) }
+    var openBucket by rememberSaveable { mutableStateOf<String?>(null) }
+
+    openBucket?.let { id ->
+        BucketScreen(data, repo, id, month, onBack = { openBucket = null })
+        return
+    }
 
     // Conquista nova? Comemora e marca como vista.
     val fresh = player.achievements.firstOrNull { it.unlocked && it.id !in data.achievements }
@@ -150,7 +160,7 @@ fun HomeScreen(
         }
 
         if (s.income > 0) {
-            s.buckets.forEach { BucketCard(it) }
+            s.buckets.forEach { b -> BucketCard(b, onClick = { openBucket = b.bucket.id }) }
             ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths)
         }
         Gap(8)
@@ -158,8 +168,8 @@ fun HomeScreen(
 }
 
 @Composable
-private fun BucketCard(b: BucketStatus) {
-    SectionCard {
+private fun BucketCard(b: BucketStatus, onClick: () -> Unit) {
+    SectionCard(Modifier.clickable { onClick() }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(b.bucket.emoji, fontSize = 24.sp)
             Spacer(Modifier.width(10.dp))
@@ -198,6 +208,8 @@ private fun BucketCard(b: BucketStatus) {
                 color = if (b.over) Bad else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Gap(6)
+        Muted(if (b.bucket.isFuture) "Toque para ver o que entrou ›" else "Toque para ver os lançamentos e analisar ›")
     }
 }
 

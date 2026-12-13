@@ -204,6 +204,25 @@ fun SettingsScreen(data: AppData, repo: Repository, onUpdateFound: (Updater.Rele
             Muted("Importar CSV: no app do Nubank, exporte a fatura ou o extrato em CSV e escolha o arquivo aqui. Bom para trazer o histórico antigo.")
         }
 
+        // Claude
+        SectionCard {
+            var hasKey by remember { mutableStateOf(com.granaquest.ai.ClaudeAdvisor.getKey(context) != null) }
+            Title("🤖 Análise com Claude")
+            Muted(
+                "Na tela Início, toque num pote para ver os lançamentos e pedir uma análise ao Claude " +
+                    "(${com.granaquest.ai.ClaudeAdvisor.MODEL}, esforço alto). Precisa de uma chave da API da Anthropic, " +
+                    "criada no Claude Console; cada análise custa por volta de US$ 0,05 a 0,10.",
+            )
+            Gap(8)
+            if (hasKey) {
+                Text("✅ Chave salva neste celular (fica fora do backup).")
+                Gap(6)
+                OutlinedButton(onClick = { com.granaquest.ai.ClaudeAdvisor.clearKey(context); hasKey = false }) { Text("Remover chave") }
+            } else {
+                ClaudeKeyEditor(onSaved = { hasKey = true })
+            }
+        }
+
         // Atualizações
         SectionCard {
             Title("✨ Atualizações")

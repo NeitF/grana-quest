@@ -92,6 +92,17 @@ data class Settings(
     val merchantRules: Map<String, String> = emptyMap(),
 )
 
+/** Última análise do Claude para um pote num mês. */
+@Serializable
+data class Analysis(
+    val month: String,
+    val bucketId: String,
+    val createdAt: Long,
+    val text: String,
+    /** Total do pote quando a análise foi feita, para avisar se mudou. */
+    val usedAtTime: Double,
+)
+
 @Serializable
 data class AppData(
     val settings: Settings = Settings(),
@@ -102,4 +113,5 @@ data class AppData(
     val nubankLog: List<NubankLogEntry> = emptyList(),
     val seenKeys: List<String> = emptyList(),
     val achievements: Set<String> = emptySet(),
+    val analyses: List<Analysis> = emptyList(),
 )

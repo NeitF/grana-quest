@@ -44,6 +44,19 @@ data class MonthSummary(
     val futureGoalMet: Boolean get() = futureBuckets.isNotEmpty() && futureBuckets.all { it.goalMet }
 }
 
+/** Uma linha do detalhe de um pote: um lançamento do mês ou um gasto fixo. */
+data class BucketEntry(
+    val label: String,
+    val categoryId: String,
+    /** Quanto pesa no pote (estorno é negativo). */
+    val amount: Double,
+    val date: Long?,
+    val txn: Txn? = null,
+    val fixed: FixedExpense? = null,
+    /** Para fixos: já foi pago neste mês? */
+    val paid: Boolean = true,
+)
+
 object Budget {
     var zone: ZoneId = ZoneId.systemDefault()
 
@@ -94,6 +107,18 @@ object Budget {
         }
         val buckets = strat.buckets.mapIndexed { i, b -> BucketStatus(b, inc * b.percent / 100.0, used[i]) }
         return MonthSummary(m, strat, inc, buckets, monthTx.count { it.needsReview }, fixedTotal, paid, active.size, fixedSpend)
+    }
+
+    /** Tudo o que entrou no pote [bucketId] no mês: a soma de [BucketEntry.amount] é o "usado" do pote. */
+    fun bucketEntries(d: AppData, m: String, bucketId: String): List<BucketEntry> {
+        val b = Strategies.resolve(d.settings).buckets.firstOrNull { it.id == bucketId } ?: return emptyList()
+        val txns = d.txns.filter { monthOf(it.date) == m && it.fixedId == null && signed(it) != 0.0 && kindOf(it) in b.kinds }
+            .map { BucketEntry(it.description, it.categoryId, signed(it), it.date, txn = it) }
+        val fixed = d.fixed.filter { isActive(it, m) && Categories.byId(it.categoryId).kind in b.kinds }.map { f ->
+            val p = d.payments.firstOrNull { it.fixedId == f.id && it.month == m }
+            BucketEntry(f.name, f.categoryId, p?.amount ?: f.amount, p?.paidAt, fixed = f, paid = p != null)
+        }
+        return fixed + txns
     }
 
     /** Quanto ainda dá para gastar por dia até o fim do mês (contando hoje). */
