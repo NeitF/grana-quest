@@ -8,25 +8,19 @@ import com.granaquest.data.Settings
 import com.granaquest.data.ingestNubank
 import com.granaquest.data.markFixedPaid
 import com.granaquest.logic.Budget
-import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Detalhe dos potes e o pedido de análise ao Claude (com um servidor falso, sem gastar nada). */
+/** Detalhe dos potes e o pedido de análise que vai para o app do Claude. */
 class ClaudeAdvisorTest {
     private val dec = "2026-12"
     private fun at(d: Int, m: Int = 12) = Budget.startOfDay(LocalDate.of(2026, m, d)) + 12 * 3600_000L
     private lateinit var d: AppData
-    private lateinit var server: MockWebServer
 
     @Before fun setup() {
         Budget.zone = ZoneId.of("America/Sao_Paulo")
@@ -43,10 +37,7 @@ class ClaudeAdvisorTest {
             .ingestNubank("4", "Estorno", "O estorno de R$ 12,00 da compra em IFOOD *IFOOD foi realizado.", at(9))
             .ingestNubank("5", "Compra aprovada", "Compra de R$ 99,00 APROVADA em LOJA DE ROUPAS para o cartão com final 1234.", at(20, 11))
             .markFixedPaid(netflix, "2026-11")
-        server = MockWebServer().apply { start() }
     }
-
-    @After fun tearDown() = server.shutdown()
 
     @Test fun entriesAddUpToTheBucket() {
         for (m in listOf(dec, "2026-11")) {
@@ -74,40 +65,12 @@ class ClaudeAdvisorTest {
         assertFalse(p, "cartão com final" in p)                   // não manda o texto bruto da notificação
     }
 
-    @Test fun requestUsesSonnet55HighEffortWithFallback() = runBlocking {
-        server.enqueue(
-            MockResponse().setHeader("Content-Type", "application/json").setBody(
-                """{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5",
-                   "content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"## Onde está o dinheiro\n- **Ifood**: R$ 92,40"}],
-                   "stop_reason":"end_turn","stop_sequence":null,
-                   "usage":{"input_tokens":10,"output_tokens":20}}""",
-            ),
-        )
-        val text = ClaudeAdvisor.analyze("sk-ant-test", "dados", server.url("/").toString())
-        assertEquals("## Onde está o dinheiro\n- **Ifood**: R$ 92,40", text)
-
-        val req = server.takeRequest()
-        // O SDK manda a chave no cabeçalho Authorization (ou x-api-key em versões antigas).
-        assertTrue(req.getHeader("Authorization") == "Bearer sk-ant-test" || req.getHeader("x-api-key") == "sk-ant-test")
-        assertTrue(req.getHeader("anthropic-beta")!!.contains("server-side-fallback-2026-07-01"))
-        val body = req.body.readUtf8()
-        assertTrue(body, "\"model\":\"claude-sonnet-5-5\"" in body)
-        assertTrue(body, "\"effort\":\"high\"" in body)
-        assertTrue(body, "\"fallbacks\":\"default\"" in body)
-        assertTrue(body, "\"max_tokens\":16000" in body)
-    }
-
-    @Test fun badKeyGivesAFriendlyMessage() = runBlocking {
-        server.enqueue(
-            MockResponse().setResponseCode(401).setHeader("Content-Type", "application/json")
-                .setBody("""{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"""),
-        )
-        try {
-            ClaudeAdvisor.analyze("sk-ant-errada", "dados", server.url("/").toString())
-            fail("devia falhar")
-        } catch (e: ClaudeAdvisor.AdvisorError) {
-            assertTrue(e.message!!, "Chave da API inválida" in e.message!!)
-        }
+    @Test fun fullRequestHasInstructionsAndData() {
+        val r = ClaudeAdvisor.fullRequest(d, dec, "estilo", LocalDate.of(2026, 12, 13))
+        assertTrue(r.startsWith("Seja meu coach financeiro"))
+        assertTrue(r, "## Onde dá para economizar" in r)
+        assertTrue(r, "POTE ANALISADO: Estilo de vida" in r)
+        assertTrue(r, r.trimEnd().endsWith("onde dá para diminuir."))
     }
 
     @Test fun storeKeepsOnePerBucketAndMonth() {

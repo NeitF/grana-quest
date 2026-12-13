@@ -1,46 +1,25 @@
 package com.granaquest.ai
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.errors.AnthropicIoException
-import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.OverloadedException
-import com.anthropic.errors.PaymentRequiredException
-import com.anthropic.errors.PermissionDeniedException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.UnauthorizedException
-import com.anthropic.models.beta.AnthropicBeta
-import com.anthropic.models.beta.messages.BetaOutputConfig
-import com.anthropic.models.beta.messages.BetaStopReason
-import com.anthropic.models.beta.messages.MessageCreateParams
+import android.content.Intent
 import com.granaquest.data.AppData
 import com.granaquest.data.Categories
 import com.granaquest.data.Strategies
 import com.granaquest.logic.Budget
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.NumberFormat
-import java.time.Duration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Análise de um pote do mês com o Claude (Sonnet 5.5, esforço alto). */
+/**
+ * Análise de um pote com o Claude usando a SUA assinatura: o app monta o pedido completo
+ * e entrega ao app do Claude (ou copia, para colar em claude.ai). Nada é cobrado à parte.
+ */
 object ClaudeAdvisor {
-    const val MODEL = "claude-sonnet-5-5"
-
-    // ---------- Chave da API: fica só no aparelho, fora do backup ----------
-
-    private fun keyFile(ctx: Context) = File(ctx.noBackupFilesDir, "claude_api_key")
-
-    fun getKey(ctx: Context): String? = keyFile(ctx).takeIf { it.exists() }?.readText()?.trim()?.ifEmpty { null }
-
-    fun setKey(ctx: Context, key: String) = keyFile(ctx).writeText(key.trim())
-
-    fun clearKey(ctx: Context) {
-        keyFile(ctx).delete()
-    }
+    const val CLAUDE_PACKAGE = "com.anthropic.claude"
 
     // ---------- Montagem do pedido ----------
 
@@ -48,9 +27,9 @@ object ClaudeAdvisor {
     private fun brl(v: Double): String = NumberFormat.getCurrencyInstance(pt).format(v).replace(' ', ' ')
     private val dayFmt = DateTimeFormatter.ofPattern("dd/MM")
 
-    val SYSTEM = """
-        Você é o coach financeiro do Grana Quest, um app de finanças pessoais gamificado, falando com uma pessoa no Brasil.
-        Você recebe os gastos de UM pote do orçamento num mês e responde com uma análise prática.
+    val INSTRUCTIONS = """
+        Seja meu coach financeiro. Uso o Grana Quest, um app de finanças pessoais gamificado, e abaixo estão os gastos de UM pote do meu orçamento num mês.
+        Analise com calma e responda com uma análise prática.
 
         Estrutura da resposta:
         ## Onde está o dinheiro
@@ -142,61 +121,38 @@ object ClaudeAdvisor {
         return sb.toString()
     }
 
-    fun params(prompt: String): MessageCreateParams = MessageCreateParams.builder()
-        .model(MODEL)
-        .maxTokens(16000L)
-        .system(SYSTEM)
-        .addUserMessage(prompt)
-        .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.HIGH).build())
-        // Se o modelo recusar (raro), o servidor tenta outro modelo automaticamente.
-        .fallbacksDefault()
-        .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-        .build()
+    /** O pedido completo: instruções + dados, pronto para colar numa conversa nova do Claude. */
+    fun fullRequest(d: AppData, month: String, bucketId: String, today: LocalDate = LocalDate.now()): String =
+        INSTRUCTIONS + "\n\n---\n\n" + buildPrompt(d, month, bucketId, today)
 
-    class AdvisorError(message: String) : Exception(message)
-
-    /** Chama a API. Lança [AdvisorError] com uma mensagem pronta para mostrar. */
-    suspend fun analyze(apiKey: String, prompt: String, baseUrl: String? = null): String = withContext(Dispatchers.IO) {
-        val builder = AnthropicOkHttpClient.builder()
-            .apiKey(apiKey)
-            .timeout(Duration.ofMinutes(5))
-            .maxRetries(2)
-        if (baseUrl != null) builder.baseUrl(baseUrl)
-        val client = builder.build()
-        try {
-            val msg = client.beta().messages().create(params(prompt))
-            val text = msg.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("\n").trim()
-            val stop = msg.stopReason().orElse(null)
-            when {
-                stop == BetaStopReason.REFUSAL ->
-                    throw AdvisorError("O Claude não quis analisar estes dados. Tente de novo mais tarde.")
-                text.isEmpty() -> throw AdvisorError("O Claude não devolveu texto. Tente de novo.")
-                stop == BetaStopReason.MAX_TOKENS -> "$text\n\n(A resposta foi cortada por ser longa demais.)"
-                else -> text
+    /**
+     * Copia o pedido e abre o app do Claude com ele. Se o app não estiver instalado, abre a lista de
+     * compartilhamento. Devolve false se nada pôde ser aberto (o texto continua copiado).
+     */
+    fun sendToClaude(context: Context, text: String): Boolean {
+        copy(context, text)
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        return try {
+            context.startActivity(Intent(send).setPackage(CLAUDE_PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: ActivityNotFoundException) {
+            try {
+                context.startActivity(Intent.createChooser(send, "Enviar para o Claude").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
             }
-        } catch (e: AdvisorError) {
-            throw e
-        } catch (e: UnauthorizedException) {
-            throw AdvisorError("Chave da API inválida. Confira a chave em Ajustes › Análise com Claude.")
-        } catch (e: PermissionDeniedException) {
-            throw AdvisorError("Esta chave não tem permissão para usar o $MODEL.")
-        } catch (e: PaymentRequiredException) {
-            throw AdvisorError("Sem créditos na conta da API. Adicione créditos no Claude Console.")
-        } catch (e: RateLimitException) {
-            throw AdvisorError("Muitos pedidos seguidos. Espere um minuto e tente de novo.")
-        } catch (e: OverloadedException) {
-            throw AdvisorError("O Claude está sobrecarregado agora. Tente de novo em alguns minutos.")
-        } catch (e: AnthropicServiceException) {
-            val low = (e.message ?: "").lowercase()
-            if ("credit" in low || "billing" in low) {
-                throw AdvisorError("Sem créditos na conta da API. Adicione créditos no Claude Console.")
-            }
-            throw AdvisorError("Erro da API (${e.statusCode()}): ${e.message}")
-        } catch (e: AnthropicIoException) {
-            throw AdvisorError("Sem conexão com a internet, ou ela caiu no meio da análise.")
-        } finally {
-            client.close()
         }
+    }
+
+    fun copy(context: Context, text: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Grana Quest", text))
+    }
+
+    fun clipboardText(context: Context): String? {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        return cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.ifEmpty { null }
     }
 
     /** Guarda a análise (uma por pote e mês, no máximo 24). */

@@ -1,8 +1,5 @@
 package com.granaquest.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,22 +8,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,7 +31,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,42 +40,8 @@ import com.granaquest.data.Categories
 import com.granaquest.data.Repository
 import com.granaquest.logic.BucketEntry
 import com.granaquest.logic.Budget
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-
-/** Análises em andamento: continuam mesmo se você sair da tela. Chave = "mês|pote". */
-object AnalysisJobs {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val running = mutableStateMapOf<String, Boolean>()
-    val errors = mutableStateMapOf<String, String>()
-
-    fun start(context: Context, repo: Repository, month: String, bucketId: String) {
-        val k = "$month|$bucketId"
-        if (running[k] == true) return
-        val key = ClaudeAdvisor.getKey(context) ?: return
-        val d = repo.data.value
-        val prompt = ClaudeAdvisor.buildPrompt(d, month, bucketId)
-        val used = Budget.summary(d, month).buckets.firstOrNull { it.bucket.id == bucketId }?.used ?: 0.0
-        running[k] = true
-        errors.remove(k)
-        scope.launch {
-            try {
-                val text = ClaudeAdvisor.analyze(key, prompt)
-                repo.update { ClaudeAdvisor.store(it, month, bucketId, text, used) }
-            } catch (e: ClaudeAdvisor.AdvisorError) {
-                errors[k] = e.message ?: "Erro"
-            } catch (e: Exception) {
-                errors[k] = "Erro inesperado: ${e.message ?: e.javaClass.simpleName}"
-            } finally {
-                running.remove(k)
-            }
-        }
-    }
-}
 
 @Composable
 fun BucketScreen(data: AppData, repo: Repository, bucketId: String, initialMonth: String, onBack: () -> Unit) {
@@ -231,92 +189,69 @@ private val stampFmt = DateTimeFormatter.ofPattern("d 'de' MMM 'às' HH:mm", PtB
 @Composable
 private fun AnalysisCard(data: AppData, repo: Repository, month: String, bucketId: String, used: Double, empty: Boolean) {
     val context = LocalContext.current
-    val k = "$month|$bucketId"
-    var hasKey by remember { mutableStateOf(ClaudeAdvisor.getKey(context) != null) }
-    val running = AnalysisJobs.running[k] == true
-    val error = AnalysisJobs.errors[k]
+    var sent by remember(month, bucketId) { mutableStateOf(false) }
+    var info by remember(month, bucketId) { mutableStateOf<String?>(null) }
     val last = data.analyses.lastOrNull { it.month == month && it.bucketId == bucketId }
 
     SectionCard(container = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Title("✨ Análise com Claude")
         Gap(4)
-        when {
-            !hasKey -> {
-                Muted("Para analisar, cole uma chave da API da Anthropic. Ela fica guardada só neste celular.")
-                Gap(8)
-                ClaudeKeyEditor(onSaved = { hasKey = true })
-            }
-            running -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("O Claude está analisando…")
-                        Muted("Pode levar 1 a 2 minutos. Pode sair desta tela; o resultado fica salvo aqui.")
+        Muted(
+            "O app monta o pedido com os lançamentos deste pote e abre o app do Claude com ele. " +
+                "Usa a sua assinatura, sem custo extra.",
+        )
+        Gap(8)
+        if (empty) {
+            Muted("Nada para analisar neste mês.")
+        } else {
+            Button(onClick = {
+                val ok = ClaudeAdvisor.sendToClaude(context, ClaudeAdvisor.fullRequest(data, month, bucketId))
+                sent = true
+                info = if (ok) null else "Não achei o app do Claude. O pedido foi copiado: cole numa conversa nova em claude.ai."
+            }) { Text(if (last == null) "Enviar para o Claude" else "Enviar de novo") }
+            Gap(6)
+            OutlinedButton(onClick = {
+                ClaudeAdvisor.copy(context, ClaudeAdvisor.fullRequest(data, month, bucketId))
+                sent = true
+                info = "Pedido copiado. Cole numa conversa nova do Claude."
+            }) { Text("Só copiar o pedido") }
+        }
+        if (sent) {
+            Gap(8)
+            Muted(
+                "No Claude, escolha o Sonnet 5.5 e ligue o raciocínio estendido antes de enviar. " +
+                    "Quando a resposta chegar, copie o texto e toque em “Colar resposta” para guardar aqui.",
+            )
+        }
+        info?.let { Gap(6); Text(it, style = MaterialTheme.typography.bodyMedium, color = Warn) }
+        if (sent || last != null) {
+            Gap(6)
+            TextButton(onClick = {
+                val text = ClaudeAdvisor.clipboardText(context)
+                val request = ClaudeAdvisor.fullRequest(data, month, bucketId)
+                info = when {
+                    text == null -> "A área de transferência está vazia. Copie a resposta do Claude primeiro."
+                    text == request.trim() || text.startsWith(ClaudeAdvisor.INSTRUCTIONS.take(40)) ->
+                        "Isso ainda é o pedido. Copie a resposta do Claude e tente de novo."
+                    else -> {
+                        repo.update { ClaudeAdvisor.store(it, month, bucketId, text, used) }
+                        sent = false
+                        null
                     }
                 }
-            }
-            else -> {
-                if (last == null) {
-                    Muted(
-                        "O Claude (Sonnet 5.5, esforço alto) olha os lançamentos deste pote, mostra onde está o dinheiro " +
-                            "e sugere onde dá para economizar.",
-                    )
-                    Gap(4)
-                    Muted("Vão para a Anthropic: a renda, os totais dos potes e os lançamentos deste pote (data, nome, categoria e valor).")
-                }
-                if (error != null) {
-                    Gap(6)
-                    Text(error, color = Bad, style = MaterialTheme.typography.bodyMedium)
-                }
-                Gap(8)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { AnalysisJobs.start(context, repo, month, bucketId) }, enabled = !empty) {
-                        Text(if (last == null) "Analisar ${monthLabel(month).substringBefore(" ").lowercase(PtBr)}" else "Analisar de novo")
-                    }
-                    if (empty) {
-                        Spacer(Modifier.width(8.dp))
-                        Muted("Nada para analisar neste mês.")
-                    }
-                }
-            }
+            }) { Text("📋 Colar resposta do Claude") }
         }
         if (last != null) {
-            Gap(12)
+            Gap(8)
             HorizontalDivider()
             Gap(8)
-            Muted("Análise de " + java.time.Instant.ofEpochMilli(last.createdAt).atZone(Budget.zone).format(stampFmt))
+            Muted("Análise guardada em " + java.time.Instant.ofEpochMilli(last.createdAt).atZone(Budget.zone).format(stampFmt))
             if (kotlin.math.abs(last.usedAtTime - used) > 0.01) {
                 Muted("O pote mudou desde então (${money(last.usedAtTime)} → ${money(used)}).")
             }
             Gap(8)
             MarkdownText(last.text)
         }
-    }
-}
-
-/** Campo para colar a chave da API (usado aqui e em Ajustes). */
-@Composable
-fun ClaudeKeyEditor(onSaved: () -> Unit) {
-    val context = LocalContext.current
-    var key by remember { mutableStateOf("") }
-    OutlinedTextField(
-        value = key,
-        onValueChange = { key = it.trim() },
-        label = { Text("Chave da API (sk-ant-…)") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        isError = key.isNotEmpty() && !key.startsWith("sk-ant-"),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Gap(8)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { ClaudeAdvisor.setKey(context, key); key = ""; onSaved() }, enabled = key.startsWith("sk-ant-")) {
-            Text("Salvar chave")
-        }
-        OutlinedButton(onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.claude.com/keys/api-keys")))
-        }) { Text("Criar chave") }
     }
 }
 
