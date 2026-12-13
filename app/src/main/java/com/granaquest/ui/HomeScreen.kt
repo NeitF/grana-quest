@@ -1,5 +1,7 @@
 package com.granaquest.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
@@ -63,6 +65,9 @@ fun HomeScreen(
     val player = remember(data, today) { Game.player(data, today) }
     val tick = ResumeTick.value
     val listening = remember(tick) { NubankListenerService.isEnabled(context) }
+    // Dá alguns segundos para o Android religar a escuta sozinho antes de avisar.
+    var waitedForListener by remember { mutableStateOf(false) }
+    LaunchedEffect(tick) { waitedForListener = false; delay(6_000); waitedForListener = true }
     var openBucket by rememberSaveable { mutableStateOf<String?>(null) }
 
     openBucket?.let { id ->
@@ -127,6 +132,19 @@ fun HomeScreen(
                     }) { Text("Ativar") }
                     Spacer(Modifier.width(8.dp))
                     TextButton(onClick = { onGoTo(4) }) { Text("Passo a passo") }
+                }
+            }
+        }
+
+        if (listening && data.settings.nubankEnabled && waitedForListener && !NubankListenerService.connected) {
+            SectionCard(container = MaterialTheme.colorScheme.errorContainer) {
+                Title("📡 Captura do Nubank desconectada")
+                Muted("A permissão está dada, mas o Android parou de entregar as notificações para o app. Toque em Reconectar; as notificações que ainda estão na barra entram na hora.")
+                Gap(8)
+                Row {
+                    Button(onClick = { NubankListenerService.forceReconnect(context) }) { Text("Reconectar") }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { onGoTo(4) }) { Text("Ajustes") }
                 }
             }
         }

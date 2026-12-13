@@ -181,10 +181,19 @@ fun SettingsScreen(data: AppData, repo: Repository, onUpdateFound: (Updater.Rele
                     repo.update { it.copy(settings = it.settings.copy(nubankEnabled = on)) }
                 })
             }
+            val live = NubankListenerService.connected
             Text(
-                if (listening) "✅ Permissão ativa: compras e Pix entram sozinhos." else "⚠️ Permissão de notificações ainda não concedida.",
-                color = if (listening) Good else Warn, style = MaterialTheme.typography.bodyMedium,
+                when {
+                    !listening -> "⚠️ Permissão de notificações ainda não concedida."
+                    live -> "✅ Conectado: compras e Pix entram sozinhos."
+                    else -> "⚠️ Permissão dada, mas a escuta está desconectada. Toque em Reconectar."
+                },
+                color = if (listening && live) Good else Warn, style = MaterialTheme.typography.bodyMedium,
             )
+            if (listening && !live) {
+                Gap(4)
+                Button(onClick = { NubankListenerService.forceReconnect(context) }) { Text("Reconectar") }
+            }
             Gap(6)
             Text(NUBANK_HELP, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Gap(8)
@@ -302,6 +311,7 @@ private const val NUBANK_HELP = """Como ativar (Redmi / HyperOS):
 1. Toque em "Acesso às notificações" e ative o Grana Quest.
 2. Se aparecer "configuração restrita": toque em "Info do app" › ⋮ (canto superior) › "Permitir configurações restritas", e repita o passo 1.
 3. Ainda em "Info do app": Economia de bateria › "Sem restrições", e ligue "Início automático". Sem isso o HyperOS pode desligar a captura.
+   Se aparecer "escuta desconectada" (comum depois de atualizar o app), toque em Reconectar.
 4. No app do Nubank, deixe as notificações de compras e Pix ligadas.
 
 Compras no cartão, débito, Pix enviados e dinheiro guardado em caixinhas entram sozinhos. Pagamento de fatura é ignorado (as compras já foram contadas). Pix recebidos ficam esperando você confirmar."""

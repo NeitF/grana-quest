@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ResumeTick.value++
-        NubankListenerService.rebind(this)
+        NubankListenerService.ensureConnected(this)
     }
 }
 
