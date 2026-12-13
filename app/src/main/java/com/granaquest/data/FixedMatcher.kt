@@ -104,6 +104,14 @@ object FixedMatcher {
         }
         val payments = d.payments.filter { !(it.fixedId == f.id && it.month == m) } +
             FixedPayment(f.id, m, t.amount, t.id, t.date)
-        return d.copy(txns = txns, payments = payments) to t.copy(fixedId = f.id, categoryId = f.categoryId, linkNote = note)
+        var nd = d.copy(txns = txns, payments = payments)
+        if (note == null) nd = nd.learnDueDay(f.id, t.date)
+        return nd to t.copy(fixedId = f.id, categoryId = f.categoryId, linkNote = note)
     }
+}
+
+/** O vencimento do fixo passa a ser o dia em que a cobrança de fato caiu. */
+fun AppData.learnDueDay(fixedId: String, date: Long): AppData {
+    val day = Budget.dateOf(date).dayOfMonth
+    return copy(fixed = fixed.map { if (it.id == fixedId && it.dueDay != day) it.copy(dueDay = day) else it })
 }

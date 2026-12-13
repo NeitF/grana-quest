@@ -46,7 +46,7 @@ fun AppData.saveTxn(old: Txn?, new: Txn, updateFixedAmount: Boolean = false): Ap
         }
         d = d.copy(payments = d.payments.filter { !(it.fixedId == fid && it.month == m) } +
             FixedPayment(fid, m, n.amount, n.id, n.date))
-        d = d.addMatchKey(fid, old?.description ?: n.description)
+        d = d.addMatchKey(fid, old?.description ?: n.description).learnDueDay(fid, n.date)
         if (updateFixedAmount) d = d.copy(fixed = d.fixed.map { if (it.id == fid) it.copy(amount = n.amount) else it })
     }
     if (old != null && old.source != Source.MANUAL && old.type == TxnType.EXPENSE && n.type == TxnType.EXPENSE &&
@@ -78,7 +78,7 @@ fun AppData.resolveFixedLink(txnId: String, action: FixAction): AppData {
     val fid = t.fixedId ?: return copy(txns = txns.map { if (it.id == txnId) it.copy(needsReview = false, linkNote = null) else it })
     return when (action) {
         FixAction.UPDATE_FIXED, FixAction.THIS_MONTH -> {
-            var d = addMatchKey(fid, t.description)
+            var d = addMatchKey(fid, t.description).learnDueDay(fid, t.date)
             if (action == FixAction.UPDATE_FIXED) d = d.copy(fixed = d.fixed.map { if (it.id == fid) it.copy(amount = t.amount) else it })
             d.copy(txns = d.txns.map { if (it.id == txnId) it.copy(linkNote = null, needsReview = false) else it })
         }
@@ -98,9 +98,24 @@ fun AppData.resolveFixedLink(txnId: String, action: FixAction): AppData {
     }
 }
 
-fun AppData.markFixedPaid(f: FixedExpense, month: String, now: Long = System.currentTimeMillis()): AppData =
-    copy(payments = payments.filter { !(it.fixedId == f.id && it.month == month) } +
-        FixedPayment(f.id, month, f.amount, null, now))
+/**
+ * Marca o fixo como pago no mês. Se já existe uma cobrança desse fixo no mês que ficou solta
+ * (ex.: você desmarcou e marcou de novo), ela é religada, para não contar duas vezes.
+ */
+fun AppData.markFixedPaid(f: FixedExpense, month: String, now: Long = System.currentTimeMillis()): AppData {
+    val loose = txns.filter {
+        it.type == TxnType.EXPENSE && it.fixedId == null && Budget.monthOf(it.date) == month &&
+            FixedMatcher.excludeKey(it.description, it.amount) !in f.excludes &&
+            FixedMatcher.nameMatches(f, it.description)
+    }.minByOrNull { abs(it.amount - f.amount) }
+    val others = payments.filter { !(it.fixedId == f.id && it.month == month) }
+    if (loose == null) return copy(payments = others + FixedPayment(f.id, month, f.amount, null, now))
+    val note = if (FixedMatcher.close(loose.amount, f.amount)) null else LINK_MISMATCH
+    return copy(
+        payments = others + FixedPayment(f.id, month, loose.amount, loose.id, loose.date),
+        txns = txns.map { if (it.id == loose.id) it.copy(fixedId = f.id, categoryId = f.categoryId, linkNote = note) else it },
+    ).let { if (note == null) it.learnDueDay(f.id, loose.date) else it }
+}
 
 fun AppData.unmarkFixedPaid(f: FixedExpense, month: String): AppData {
     val p = payments.firstOrNull { it.fixedId == f.id && it.month == month } ?: return this
