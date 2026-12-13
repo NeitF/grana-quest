@@ -15,7 +15,7 @@ val keystoreProps = Properties().apply {
 fun signing(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 
 val appVersionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-val githubRepo = (findProperty("githubRepo") as String?) ?: "OWNER/grana-quest"
+val githubRepo = (findProperty("githubRepo") as String?) ?: "NeitF/grana-quest"
 
 android {
     namespace = "com.granaquest"
