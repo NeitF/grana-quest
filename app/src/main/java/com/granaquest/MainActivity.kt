@@ -28,6 +28,9 @@ import com.granaquest.ui.AchievementsScreen
 import com.granaquest.ui.FixedScreen
 import com.granaquest.ui.GranaTheme
 import com.granaquest.ui.HomeScreen
+import com.granaquest.ui.ReminderBar
+import com.granaquest.ui.ReminderDialog
+import com.granaquest.ui.WithReminder
 import com.granaquest.ui.OnboardingScreen
 import com.granaquest.ui.SettingsScreen
 import com.granaquest.ui.TransactionsScreen
@@ -73,12 +76,17 @@ fun App(repo: Repository) {
 
     LaunchedEffect(Unit) { update = Updater.checkIfDue(context) }
 
+    var reminderOpen by rememberSaveable { mutableStateOf(false) }
+
     if (!data.settings.onboardingDone) {
-        OnboardingScreen(repo)
+        WithReminder { OnboardingScreen(repo) }
         return
     }
 
+    if (reminderOpen) ReminderDialog { reminderOpen = false }
+
     Scaffold(
+        topBar = { ReminderBar { reminderOpen = true } },
         bottomBar = {
             NavigationBar {
                 tabs.forEachIndexed { i, t ->

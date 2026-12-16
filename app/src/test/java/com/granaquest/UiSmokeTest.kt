@@ -29,6 +29,7 @@ class UiSmokeTest {
 
     @Test fun onboardingAndTabs() {
         rule.onNodeWithText("Grana Quest").assertIsDisplayed()
+        rule.onNodeWithText("🕊️  Lembre-se do que realmente importa").assertIsDisplayed()
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("5000")
         rule.onNodeWithText("Começar a jornada").performScrollTo().performClick()
         rule.waitForIdle()
@@ -52,6 +53,10 @@ class UiSmokeTest {
             rule.onNodeWithText("Boa! 🎉").performClick()
         }
 
+        rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("🕊️  Lembre-se do que realmente importa").performClick()
+        rule.onNodeWithText("O que Jesus ensina sobre ansiedade e bens").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Voltar").performScrollTo().performClick()
         rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("💰 Para onde vai sua renda").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Sobram no fim do mês").performScrollTo().assertIsDisplayed()
@@ -92,5 +97,6 @@ class UiSmokeTest {
 
         rule.onNodeWithText("Ajustes").performClick()
         rule.onNodeWithText("🧭 Estratégia").assertIsDisplayed()
+        rule.onNodeWithText("🕊️  Lembre-se do que realmente importa").assertIsDisplayed()
     }
 }
