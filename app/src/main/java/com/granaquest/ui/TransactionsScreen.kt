@@ -170,7 +170,7 @@ private fun TxnRow(t: Txn, data: AppData, onClick: () -> Unit, onConfirm: () -> 
                     fontWeight = FontWeight.Bold,
                     color = if (back) Good else MaterialTheme.colorScheme.onSurface,
                 )
-                if (t.type == TxnType.REFUND) Muted("estorno")
+                if (t.type == TxnType.REFUND) Muted(if (Categories.isFuture(c.kind)) "resgate" else "estorno")
             }
             if (t.needsReview && t.linkNote == null) {
                 Spacer(Modifier.width(8.dp))
@@ -255,6 +255,7 @@ fun TxnEditor(
                         if (Categories.byId(category).kind == com.granaquest.data.Kind.RENDA) category = "outros"
                     }, label = { Text("↩️ Estorno") })
                 }
+                if (type == TxnType.REFUND) Muted("Para um resgate, escolha Reserva ou Investimentos: o valor sai do que você guardou.")
                 MoneyField(amount, { amount = it }, "Valor")
                 OutlinedTextField(desc, { desc = it }, label = { Text("Descrição") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = { pickDate(context, date) { date = it } }) { Text("📅 ${dayLabel(date)}") }

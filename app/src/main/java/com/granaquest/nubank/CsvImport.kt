@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter
 /**
  * Importa os CSVs que o próprio app do Nubank exporta:
  *  - Fatura do cartão: "date,title,amount" (2026-12-01,Padaria,12.50)
+ *    Resgate de caixinha/RDB no extrato desconta do que foi guardado.
  *  - Extrato da conta: "Data,Valor,Identificador,Descrição" (01/12/2026,-12.50,id,Compra no débito...)
  */
 object CsvImport {
@@ -75,7 +76,12 @@ object CsvImport {
                 out += Txn(date = time, amount = raw, description = desc, source = Source.CSV, needsReview = true,
                     categoryId = Categorizer.guess(desc, false, learned))
             } else {
-                if ("fatura" in n || "resgate" in n || raw == 0.0) continue
+                if ("fatura" in n || raw == 0.0) continue
+                if ("resgate" in n) {
+                    if (raw > 0 && "cashback" !in n && "pontos" !in n) out += Txn(date = time, amount = raw, description = desc,
+                        source = Source.CSV, needsReview = true, type = TxnType.REFUND, categoryId = "reserva")
+                    continue
+                }
                 if (raw < 0) {
                     val saving = "aplicacao" in n || "caixinha" in n || "rdb" in n
                     val transfer = "pix" in n || "transferencia" in n

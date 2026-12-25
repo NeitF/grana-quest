@@ -142,7 +142,7 @@ object Balance {
             val plus = pending.remove(item.kind)
             when {
                 plus != null -> DraftItem(item.id, item.name, item.kind, round2(max(0.0, item.value + plus)), before,
-                    "Já soma o que você guardou desde o último snapshot. Ajuste com o rendimento.")
+                    "Já conta o que você guardou e resgatou desde o último snapshot. Ajuste com o rendimento.")
                 existing != null -> DraftItem(item.id, item.name, item.kind, item.value, before)
                 item.kind == BalanceKind.CONTA || item.kind == BalanceKind.CARTAO ->
                     DraftItem(item.id, item.name, item.kind, null, before)

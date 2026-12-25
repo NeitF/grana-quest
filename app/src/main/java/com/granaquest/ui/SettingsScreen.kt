@@ -314,7 +314,7 @@ private const val NUBANK_HELP = """Como ativar (Redmi / HyperOS):
    Se aparecer "escuta desconectada" (comum depois de atualizar o app), toque em Reconectar.
 4. No app do Nubank, deixe as notificações de compras e Pix ligadas.
 
-Compras no cartão, débito, Pix enviados e dinheiro guardado em caixinhas entram sozinhos. Pagamento de fatura é ignorado (as compras já foram contadas). Pix recebidos ficam esperando você confirmar."""
+Compras no cartão, débito, Pix enviados e dinheiro guardado em caixinhas entram sozinhos. Resgates descontam do que você guardou. Pagamento de fatura é ignorado (as compras já foram contadas). Pix recebidos ficam esperando você confirmar."""
 
 private fun setPercent(repo: Repository, key: String, value: Int) {
     repo.update { it.copy(settings = it.settings.copy(customPercents = it.settings.customPercents + (key to value.coerceIn(0, 100)))) }

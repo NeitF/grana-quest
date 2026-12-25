@@ -22,6 +22,8 @@ object NubankParser {
         data class Refund(val amount: Double, val merchant: String) : Result
         data class Income(val amount: Double, val from: String) : Result
         data class Saving(val amount: Double) : Result
+        /** Dinheiro que saiu da caixinha/aplicação e voltou para a conta. */
+        data class Withdrawal(val amount: Double) : Result
         data class Ignored(val reason: String) : Result
     }
 
@@ -35,6 +37,10 @@ object NubankParser {
     private val perInstallmentRe =
         Regex("""\b\d{1,2}\s*x\s*de\s*R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)""", RegexOption.IGNORE_CASE)
     private val SAVING = listOf("guardou", "guardad", "caixinha", "aplicou", "aplicacao", "investiu")
+    private val withdrawalRe = Regex("""resgat|(?:retir(?:ou|ad[ao])|tirou)\b.*\bcaixinha|caixinha\b.*\bretirad""")
+    /** Resgate que ainda não aconteceu ou que não é de dinheiro guardado. */
+    private val NOT_WITHDRAWN = listOf("cancelad", "agendad", "cashback", "pontos", "cupom", "promo", "oferta", "beneficio", "premio")
+    private val withdrawnRe = Regex("""resgatou|resgatad|retirou|retirad|tirou|resgate.*(?:realizad|conclui|efetuad|sucesso|feito|caiu|na (?:sua )?conta)""")
     private val INCOME = listOf("recebeu", "recebid", "deposito", "chegou", "caiu na sua conta")
     private val SOFT_IGNORE = listOf(
         "limite", "cashback", "rendeu", "rendimento", "emprestimo", "cobranca", "agendad",
@@ -67,11 +73,15 @@ object NubankParser {
 
         val n = norm("$t. $x")
         NEGATIVE.firstOrNull { it in n }?.let { return Result.Ignored("não aprovada ($it)") }
+        if (!isStrongExpense(n) && withdrawalRe.containsMatchIn(n)) {
+            NOT_WITHDRAWN.firstOrNull { it in n }?.let { return Result.Ignored("resgate não contado ($it)") }
+            return if (norm(t) == "resgate" || withdrawnRe.containsMatchIn(n)) Result.Withdrawal(amount)
+            else Result.Ignored("aviso sobre resgate")
+        }
         if (REFUND.any { it in n }) {
             return Result.Refund(amount, counterpartExpense(src) ?: counterpartIncome(src) ?: t.ifBlank { "Nubank" })
         }
         if ("fatura" in n && "compra" !in n) return Result.Ignored("aviso ou pagamento de fatura")
-        if ("resgat" in n) return Result.Ignored("resgate de caixinha")
         if (SAVING.any { it in n }) return Result.Saving(amount)
 
         val nt = norm(t)

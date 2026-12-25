@@ -64,7 +64,7 @@ data class MonthSummary(
 data class BucketEntry(
     val label: String,
     val categoryId: String,
-    /** Quanto pesa no pote (estorno é negativo). */
+    /** Quanto pesa no pote (estorno e resgate são negativos). */
     val amount: Double,
     val date: Long?,
     val txn: Txn? = null,
@@ -86,7 +86,7 @@ object Budget {
 
     fun kindOf(t: Txn): Kind = Categories.byId(t.categoryId).kind
 
-    /** Quanto o lançamento pesa nos potes: gasto soma, estorno devolve, entrada não entra. */
+    /** Quanto o lançamento pesa nos potes: gasto soma, estorno e resgate descontam, entrada não entra. */
     fun signed(t: Txn): Double = when (t.type) {
         TxnType.EXPENSE -> t.amount
         TxnType.REFUND -> -t.amount
@@ -181,13 +181,13 @@ object Budget {
     }
 
     fun reserveBalance(d: AppData): Double {
-        val fromTxns = d.txns.filter { it.type == TxnType.EXPENSE && it.fixedId == null && kindOf(it) == Kind.RESERVA }
-            .sumOf { it.amount }
+        // Resgates entram negativos.
+        val fromTxns = d.txns.filter { it.fixedId == null && kindOf(it) == Kind.RESERVA }.sumOf { signed(it) }
         val fromFixed = d.payments.filter { p ->
             val f = d.fixed.firstOrNull { it.id == p.fixedId } ?: return@filter false
             Categories.byId(f.categoryId).kind == Kind.RESERVA
         }.sumOf { it.amount }
-        return d.settings.reserveInitial + fromTxns + fromFixed
+        return max(0.0, d.settings.reserveInitial + fromTxns + fromFixed)
     }
 
     /** Custo essencial mensal estimado: fixos essenciais + média dos variáveis essenciais recentes. */

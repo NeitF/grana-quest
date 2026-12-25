@@ -174,6 +174,7 @@ fun AppData.ingestNubank(key: String, title: String, text: String, time: Long): 
                 if (result.installments > 1) " (${result.installments}x)" else ""
         is NubankParser.Result.Income -> "entrada de R$ %.2f (aguarda conferência)".format(result.amount)
         is NubankParser.Result.Saving -> "guardou R$ %.2f (Reserva)".format(result.amount)
+        is NubankParser.Result.Withdrawal -> "resgate de R$ %.2f (sai da Reserva)".format(result.amount)
         is NubankParser.Result.Refund -> "estorno de R$ %.2f (%s)".format(result.amount, result.merchant)
         is NubankParser.Result.Ignored -> "ignorada: ${result.reason}"
     }
@@ -212,6 +213,7 @@ fun AppData.ingestNubank(key: String, title: String, text: String, time: Long): 
             date = time, amount = result.amount, description = "Caixinha Nubank", source = Source.NUBANK,
             needsReview = true, raw = raw, categoryId = "reserva",
         ))
+        is NubankParser.Result.Withdrawal -> return d.copy(txns = d.txns + withdrawal(result.amount, time, raw))
         is NubankParser.Result.Income -> return d.copy(txns = d.txns + Txn(
             date = time, amount = result.amount, description = result.from, source = Source.NUBANK,
             needsReview = true, raw = raw, categoryId = "renda_extra", type = TxnType.INCOME,
@@ -222,6 +224,27 @@ fun AppData.ingestNubank(key: String, title: String, text: String, time: Long): 
         ))
         is NubankParser.Result.Ignored -> return d
     }
+}
+
+private fun withdrawal(amount: Double, time: Long, raw: String) = Txn(
+    date = time, amount = amount, description = "Resgate da caixinha", source = Source.NUBANK,
+    needsReview = true, raw = raw, type = TxnType.REFUND, categoryId = "reserva",
+)
+
+/** Versões antigas ignoravam resgates: recupera os que ainda estão no diagnóstico, uma única vez. */
+fun AppData.recoverWithdrawals(): AppData {
+    val old = "ignorada: resgate de caixinha"
+    if (nubankLog.none { it.result == old }) return this
+    val found = ArrayList<Txn>()
+    val log = nubankLog.map { e ->
+        if (e.result != old) return@map e
+        val r = NubankParser.parse(e.title, e.text)
+        if (r is NubankParser.Result.Withdrawal) {
+            found += withdrawal(r.amount, e.time, "${e.title} | ${e.text}")
+            e.copy(result = "resgate de R$ %.2f (recuperado)".format(r.amount))
+        } else e.copy(result = "ignorada: aviso sobre resgate")
+    }
+    return copy(nubankLog = log).importTxns(found).first
 }
 
 private val parcelaInfo = Regex("""(?i)parcela\s+(\d+)\s*/\s*(\d+)""")
@@ -259,7 +282,7 @@ fun AppData.importTxns(list: List<Txn>): Pair<AppData, Int> {
         val c = counts[key] ?: 0
         if (c > 0) { counts[key] = c - 1; continue }
         if (isParcelaDup(existing, used, t0)) continue
-        val t = if (t0.type == TxnType.REFUND) t0.copy(categoryId = d.refundCategory(t0.description.removePrefix("Estorno: "), t0.date)) else t0
+        val t = if (t0.type == TxnType.REFUND && !Categories.isFuture(Budget.kindOf(t0))) t0.copy(categoryId = d.refundCategory(t0.description.removePrefix("Estorno: "), t0.date)) else t0
         val (nd, nt) = FixedMatcher.apply(d, t)
         d = nd.copy(txns = nd.txns + nt)
         added++

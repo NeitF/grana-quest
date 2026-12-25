@@ -44,7 +44,7 @@ object ClaudeAdvisor {
         Regras:
         - Baseie-se só nos dados enviados; nunca invente lançamentos ou valores.
         - Se o mês ainda está em andamento, diga isso e projete o fim do mês pelo ritmo atual.
-        - Estornos aparecem com valor negativo e já foram descontados.
+        - Estornos e resgates aparecem com valor negativo e já foram descontados.
         - Não recomende produtos de investimento específicos.
         - Português do Brasil, tom direto e encorajador, até 350 palavras. Use ## para títulos, "- " para listas e **negrito** para valores. Sem tabelas.
     """.trimIndent()

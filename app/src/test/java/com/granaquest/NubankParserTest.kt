@@ -73,7 +73,6 @@ class NubankParserTest {
         val cases = listOf(
             "Pagamento recebido" to "Recebemos o pagamento da sua fatura de R$ 800,00.",
             "Compra recusada" to "Compra de R$ 30,00 em LOJA X recusada por saldo insuficiente.",
-            "Resgate" to "Você resgatou R$ 100,00 da caixinha Reserva.",
             "Seu limite aumentou" to "Agora você tem R$ 5.000,00 de limite disponível.",
             "Fatura fechada" to "Sua fatura fechou em R$ 1.200,00 e vence dia 10.",
             "Nubank" to "Olá! Confira as novidades do app.",
