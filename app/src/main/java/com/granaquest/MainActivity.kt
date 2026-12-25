@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import com.granaquest.data.Repository
+import com.granaquest.logic.Budget
+import com.granaquest.logic.closeMonths
 import com.granaquest.nubank.NubankListenerService
 import com.granaquest.ui.AchievementsScreen
 import com.granaquest.ui.FixedScreen
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ResumeTick.value++
+        Repository.get(this).update { it.closeMonths(Budget.monthOf(System.currentTimeMillis())) }
         NubankListenerService.ensureConnected(this)
     }
 }

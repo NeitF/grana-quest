@@ -70,8 +70,15 @@ fun HomeScreen(
     LaunchedEffect(tick) { waitedForListener = false; delay(6_000); waitedForListener = true }
     var openBucket by rememberSaveable { mutableStateOf<String?>(null) }
 
+    var openBalance by rememberSaveable { mutableStateOf(false) }
+
     openBucket?.let { id ->
         BucketScreen(data, repo, id, month, onBack = { openBucket = null })
+        return
+    }
+
+    if (openBalance) {
+        BalanceScreen(data, repo, today, onBack = { openBalance = false })
         return
     }
 
@@ -187,6 +194,7 @@ fun HomeScreen(
 
         if (s.income > 0) {
             IncomeCard(s)
+            BalanceCard(data, today, onClick = { openBalance = true })
             s.buckets.forEach { b -> BucketCard(b, onClick = { openBucket = b.bucket.id }) }
             ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths)
         }

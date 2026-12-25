@@ -5,6 +5,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -85,6 +87,34 @@ class UiSmokeTest {
         rule.onNodeWithText("‹ Início").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
+
+        // Balanço: tira o primeiro snapshot e vê a comparação com um mês anterior
+        rule.onNodeWithText("📊 Balanço patrimonial").performScrollTo().performClick()
+        rule.waitForIdle()
+        // Nos primeiros dias do mês a tela pode abrir no mês anterior; aqui o app acabou de ser instalado.
+        rule.onNodeWithText("📸 Tirar snapshot", substring = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Faltam preencher 2 valores.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Salvar snapshot").assertIsNotEnabled()
+        rule.onNode(hasSetTextAction() and hasText("Dinheiro em conta", substring = true)).performScrollTo().performTextInput("2000")
+        rule.onNode(hasSetTextAction() and hasText("Fatura do cartão em aberto", substring = true)).performScrollTo().performTextInput("300")
+        rule.onNodeWithText("Salvar snapshot").performScrollTo().performClick()
+        rule.waitForIdle()
+        // 2000 em conta + 500 da caixinha − 300 de fatura
+        org.junit.Assert.assertEquals(2200.0, repo.data.value.snapshots.single().net, 0.001)
+        rule.onAllNodesWithText("R$ 2.200,00").onFirst().performScrollTo().assertIsDisplayed()
+        val before = Budget.ym(month).minusMonths(1).toString()
+        repo.update { d ->
+            val cur = d.snapshots.single()
+            d.copy(snapshots = listOf(cur.copy(month = before, items = cur.items.map { if (it.kind.debt) it.copy(value = 800.0) else it }), cur))
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("▲ AVANÇOU").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Evolução do patrimônio").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("O que você deve").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Mês a mês").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("‹ Início").performScrollTo().performClick()
+        rule.waitForIdle()
 
         rule.onNodeWithText("Gastos").performClick()
         rule.onNodeWithText("Para conferir (3)").assertIsDisplayed()

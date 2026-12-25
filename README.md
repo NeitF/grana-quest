@@ -7,6 +7,7 @@ App Android pessoal para organizar as finanças como um jogo: missões mensais, 
 - **Renda e gastos fixos/variáveis**, divididos em potes conforme a estratégia escolhida.
 - **Estratégias**: 70/30 turbinado (50 essenciais · 20 estilo de vida · 30 futuro, recomendada), 70/30 clássico, 50/30/20, 6 potes e personalizada.
 - **Quanto posso gastar hoje**: o que sobra dos potes de gasto ÷ dias restantes do mês.
+- **Balanço patrimonial mês a mês**: um snapshot por mês do que você tem e do que deve, com a evolução e o controle de gastos de cada mês.
 - **Captura automática do Nubank**: lê as notificações de compra, Pix e caixinha. Nada sai do celular.
 - **Aprende suas categorias**: corrigiu "JOSE DIARISTA" para Contas uma vez, nas próximas já vem certo.
 - **Contas fixas pagas pelo Nubank são reconhecidas** (valor igual a um fixo em aberto) e não contam em dobro.

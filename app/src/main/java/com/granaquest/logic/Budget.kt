@@ -94,7 +94,7 @@ object Budget {
     }
 
     fun income(d: AppData, m: String): Double =
-        d.incomes.sumOf { it.amount } +
+        (d.closedIncome[m] ?: d.incomes.sumOf { it.amount }) +
             d.txns.filter { it.type == TxnType.INCOME && !it.needsReview && monthOf(it.date) == m }.sumOf { it.amount }
 
     fun summary(d: AppData, m: String): MonthSummary {

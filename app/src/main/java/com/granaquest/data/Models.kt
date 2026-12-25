@@ -103,6 +103,42 @@ data class Analysis(
     val usedAtTime: Double,
 )
 
+/** Tipo de linha do balanço: o que você tem ([debt] = false) ou o que você deve. */
+@Serializable
+enum class BalanceKind(val label: String, val emoji: String, val debt: Boolean) {
+    CONTA("Dinheiro em conta", "🏦", false),
+    RESERVA("Reserva de emergência", "🛟", false),
+    INVESTIMENTO("Investimentos", "📈", false),
+    BEM("Bens (carro, imóvel…)", "🏠", false),
+    OUTRO_ATIVO("Outros valores", "💼", false),
+    CARTAO("Fatura do cartão em aberto", "💳", true),
+    PARCELAS("Parcelas futuras do cartão", "🧩", true),
+    EMPRESTIMO("Empréstimos e financiamentos", "📉", true),
+    OUTRA_DIVIDA("Outras dívidas", "🧾", true),
+}
+
+/** Uma linha do balanço. O [id] se repete de um mês para o outro, para comparar a mesma linha. */
+@Serializable
+data class BalanceItem(
+    val id: String = newId(),
+    val name: String,
+    val kind: BalanceKind,
+    /** Sempre positivo; [BalanceKind.debt] diz se soma ou subtrai. */
+    val value: Double,
+)
+
+/** Fotografia do patrimônio num mês (yyyy-MM). Depois de salva, só muda se você editar. */
+@Serializable
+data class Snapshot(
+    val month: String,
+    val takenAt: Long,
+    val items: List<BalanceItem>,
+) {
+    val assets: Double get() = items.filter { !it.kind.debt }.sumOf { it.value }
+    val debts: Double get() = items.filter { it.kind.debt }.sumOf { it.value }
+    val net: Double get() = assets - debts
+}
+
 @Serializable
 data class AppData(
     val settings: Settings = Settings(),
@@ -114,4 +150,7 @@ data class AppData(
     val seenKeys: List<String> = emptyList(),
     val achievements: Set<String> = emptySet(),
     val analyses: List<Analysis> = emptyList(),
+    val snapshots: List<Snapshot> = emptyList(),
+    /** Renda mensal congelada dos meses fechados: mudar o salário hoje não reescreve o passado. */
+    val closedIncome: Map<String, Double> = emptyMap(),
 )
