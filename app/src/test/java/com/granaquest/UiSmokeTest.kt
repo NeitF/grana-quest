@@ -88,6 +88,17 @@ class UiSmokeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Pode gastar hoje").performScrollTo().assertIsDisplayed()
 
+        // Medidor de saúde financeira: resumo no Início e detalhe na tela do mês
+        rule.onNodeWithText("🩺 Saúde financeira").performScrollTo().performClick()
+        rule.waitForIdle()
+        if (LocalDate.now().dayOfMonth >= com.granaquest.logic.Healths.MIN_DAY) {
+            rule.onNodeWithText("Respeitar os limites").performScrollTo().assertIsDisplayed()
+        } else {
+            rule.onNodeWithText("Medindo…", substring = true).performScrollTo().assertIsDisplayed()
+        }
+        rule.onNodeWithText("‹ Início").performScrollTo().performClick()
+        rule.waitForIdle()
+
         // Balanço: tira o primeiro snapshot e vê a comparação com um mês anterior
         rule.onNodeWithText("📊 Balanço patrimonial").performScrollTo().performClick()
         rule.waitForIdle()

@@ -156,7 +156,7 @@ object Budget {
     fun dailyBase(s: MonthSummary): Double =
         (s.spendLimit - s.fixedSpend) / ym(s.month).lengthOfMonth()
 
-    private fun variableByDay(d: AppData): Map<LocalDate, Double> =
+    internal fun variableByDay(d: AppData): Map<LocalDate, Double> =
         d.txns.asSequence()
             .filter { it.type != TxnType.INCOME && it.fixedId == null && !Categories.isFuture(kindOf(it)) }
             .groupBy { dateOf(it.date) }

@@ -44,7 +44,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
+import com.granaquest.logic.Balance
 import com.granaquest.logic.Budget
+import com.granaquest.logic.Healths
 import com.granaquest.logic.Game
 import com.granaquest.nubank.NubankListenerService
 import com.granaquest.update.Updater
@@ -70,15 +72,15 @@ fun HomeScreen(
     LaunchedEffect(tick) { waitedForListener = false; delay(6_000); waitedForListener = true }
     var openBucket by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var openBalance by rememberSaveable { mutableStateOf(false) }
+    var openBalance by rememberSaveable { mutableStateOf<String?>(null) }
 
     openBucket?.let { id ->
         BucketScreen(data, repo, id, month, onBack = { openBucket = null })
         return
     }
 
-    if (openBalance) {
-        BalanceScreen(data, repo, today, onBack = { openBalance = false })
+    openBalance?.let { m ->
+        BalanceScreen(data, repo, today, m, onBack = { openBalance = null })
         return
     }
 
@@ -193,8 +195,10 @@ fun HomeScreen(
         }
 
         if (s.income > 0) {
+            val health = remember(data, today) { Healths.of(data, month, today) }
+            HealthCard(health, month, closed = false, detailed = false, onClick = { openBalance = month })
             IncomeCard(s)
-            BalanceCard(data, today, onClick = { openBalance = true })
+            BalanceCard(data, today, onClick = { openBalance = Balance.due(data, today) ?: month })
             s.buckets.forEach { b -> BucketCard(b, onClick = { openBucket = b.bucket.id }) }
             ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths)
         }

@@ -50,6 +50,8 @@ import com.granaquest.data.newId
 import com.granaquest.logic.Balance
 import com.granaquest.logic.Budget
 import com.granaquest.logic.DraftItem
+import com.granaquest.logic.Health
+import com.granaquest.logic.Healths
 import com.granaquest.logic.MonthRecord
 import com.granaquest.logic.MonthSummary
 import com.granaquest.logic.NetChange
@@ -105,10 +107,10 @@ fun BalanceCard(data: AppData, today: LocalDate, onClick: () -> Unit) {
 }
 
 @Composable
-fun BalanceScreen(data: AppData, repo: Repository, today: LocalDate, onBack: () -> Unit) {
-    val current = Budget.monthOf(today)
+fun BalanceScreen(data: AppData, repo: Repository, today: LocalDate, initialMonth: String, onBack: () -> Unit) {
     val history = remember(data, today) { Balance.history(data, today) }
-    var month by rememberSaveable { mutableStateOf(Balance.due(data, today) ?: current) }
+    var month by rememberSaveable { mutableStateOf(initialMonth) }
+    val health = remember(data, today) { history.associate { it.month to Healths.of(data, it.month, today) } }
     var editing by rememberSaveable { mutableStateOf(false) }
 
     if (editing) {
@@ -138,9 +140,10 @@ fun BalanceScreen(data: AppData, repo: Repository, today: LocalDate, onBack: () 
         if (data.snapshots.size >= 2) NetChart(history, rec.month) { month = it }
         rec.snapshot?.let { SheetCard(it, Balance.previous(data, rec.month)) }
         rec.flow?.let { f ->
+            HealthCard(health[rec.month], rec.month, rec.closed, detailed = true)
             FlowCard(f, history.getOrNull(i - 1)?.flow, rec.closed, firstMonth = Budget.monthOf(data.settings.startedAt) == rec.month)
         }
-        HistoryCard(history, rec.month) { month = it }
+        HistoryCard(history, health, rec.month) { month = it }
         Gap(8)
     }
 }
@@ -326,7 +329,7 @@ private fun FlowCard(f: MonthSummary, prev: MonthSummary?, closed: Boolean, firs
 }
 
 @Composable
-private fun HistoryCard(history: List<MonthRecord>, selected: String, onSelect: (String) -> Unit) {
+private fun HistoryCard(history: List<MonthRecord>, health: Map<String, Health?>, selected: String, onSelect: (String) -> Unit) {
     SectionCard {
         Title("Mês a mês")
         Gap(4)
@@ -338,6 +341,10 @@ private fun HistoryCard(history: List<MonthRecord>, selected: String, onSelect: 
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(monthLabel(r.month), fontWeight = if (r.month == selected) FontWeight.Bold else FontWeight.Medium)
+                    health[r.month]?.let { h ->
+                        Text("${h.level.emoji} ${h.level.label} · ${h.score}", style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold, color = healthColor(h.level))
+                    }
                     r.flow?.takeIf { it.income > 0 }?.let { f ->
                         Muted("gastou ${percentOf(f.spendUsed, f.income)}% · guardou ${percentOf(f.futureDone, f.income)}%" +
                             if (r.closed) "" else " (em andamento)")
