@@ -1,5 +1,6 @@
 package com.granaquest.logic
 
+import com.granaquest.data.AccountRole
 import com.granaquest.data.AppData
 import com.granaquest.data.BalanceItem
 import com.granaquest.data.BalanceKind
@@ -118,13 +119,17 @@ object Balance {
         val prev = previous(d, month)
         val parcels = futureInstallments(d, month)
         val base = existing ?: prev
+        // Saldos da aba Contas só valem para o mês atual: não sabemos quanto havia no fim de um mês passado.
+        val cash = if (month == Budget.monthOf(now) && d.accounts.any { it.role != AccountRole.SEGURA })
+            max(0.0, Accounts.available(d)) else null
+        val cashHint = cash?.let { "Soma da aba Contas, sem a zona segura. Confira se ela está na Reserva." }
 
         if (base == null) {
             val reserve = round2(d.settings.reserveInitial + saved(d, Kind.RESERVA, Long.MIN_VALUE, until))
             val invested = saved(d, Kind.INVESTIMENTO, Long.MIN_VALUE, until)
             val calc = "Calculado pelo app. Corrija se o valor real for outro."
             return listOf(
-                DraftItem(newId(), "Dinheiro em conta", BalanceKind.CONTA, null),
+                DraftItem(newId(), "Dinheiro em conta", BalanceKind.CONTA, cash, hint = cashHint),
                 DraftItem(newId(), "Reserva de emergência", BalanceKind.RESERVA, max(0.0, reserve), hint = calc),
                 DraftItem(newId(), "Investimentos", BalanceKind.INVESTIMENTO, max(0.0, invested), hint = calc),
                 DraftItem(newId(), "Fatura do cartão em aberto", BalanceKind.CARTAO, null),
@@ -144,6 +149,8 @@ object Balance {
                 plus != null -> DraftItem(item.id, item.name, item.kind, round2(max(0.0, item.value + plus)), before,
                     "Já conta o que você guardou e resgatou desde o último snapshot. Ajuste com o rendimento.")
                 existing != null -> DraftItem(item.id, item.name, item.kind, item.value, before)
+                item.kind == BalanceKind.CONTA && cash != null && base.items.count { it.kind == BalanceKind.CONTA } == 1 ->
+                    DraftItem(item.id, item.name, item.kind, cash, before, cashHint)
                 item.kind == BalanceKind.CONTA || item.kind == BalanceKind.CARTAO ->
                     DraftItem(item.id, item.name, item.kind, null, before)
                 item.kind == BalanceKind.PARCELAS ->

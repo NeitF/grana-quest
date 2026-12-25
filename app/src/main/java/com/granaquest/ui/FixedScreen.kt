@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +42,7 @@ import com.granaquest.data.markFixedPaid
 import com.granaquest.data.unmarkFixedPaid
 import com.granaquest.data.upsertFixed
 import com.granaquest.data.upsertIncome
+import com.granaquest.logic.Accounts
 import com.granaquest.logic.Budget
 import com.granaquest.logic.Game
 import java.time.LocalDate
@@ -120,7 +122,7 @@ fun FixedScreen(data: AppData, repo: Repository) {
             onDelete = { id -> repo.update { d -> d.copy(incomes = d.incomes.filter { it.id != id }) }; editIncome = null })
     }
     if (newFixed || editFixed != null) {
-        FixedEditor(editFixed, month, onDismiss = { newFixed = false; editFixed = null },
+        FixedEditor(editFixed, month, editFixed?.let { Accounts.isPix(data, it) } ?: false, onDismiss = { newFixed = false; editFixed = null },
             onSave = { repo.update { d -> d.upsertFixed(it) }; newFixed = false; editFixed = null },
             onDelete = { id -> repo.update { d -> d.endFixed(id, month) }; editFixed = null })
     }
@@ -151,11 +153,12 @@ fun IncomeEditor(initial: IncomeSource?, onDismiss: () -> Unit, onSave: (IncomeS
 }
 
 @Composable
-fun FixedEditor(initial: FixedExpense?, month: String, onDismiss: () -> Unit, onSave: (FixedExpense) -> Unit, onDelete: (String) -> Unit) {
+fun FixedEditor(initial: FixedExpense?, month: String, pixGuess: Boolean, onDismiss: () -> Unit, onSave: (FixedExpense) -> Unit, onDelete: (String) -> Unit) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var amount by remember { mutableStateOf(initial?.let { moneyInput(it.amount) } ?: "") }
     var day by remember { mutableStateOf((initial?.dueDay ?: 10).toString()) }
     var category by remember { mutableStateOf(initial?.categoryId ?: "moradia") }
+    var viaPix by remember { mutableStateOf(initial?.viaPix) }
     var forget by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -168,6 +171,11 @@ fun FixedEditor(initial: FixedExpense?, month: String, onDismiss: () -> Unit, on
                 OutlinedTextField(day, { s -> day = s.filter { it.isDigit() }.take(2) }, label = { Text("Dia do vencimento") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth())
+                Text("Como é pago?", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !(viaPix ?: pixGuess), onClick = { viaPix = false }, label = { Text("💳 Na fatura") })
+                    FilterChip(selected = viaPix ?: pixGuess, onClick = { viaPix = true }, label = { Text("⚡ No Pix") })
+                }
                 Text("Categoria", fontWeight = FontWeight.Bold)
                 CategoryPicker(Categories.expense, category) { category = it }
                 Muted("Cobranças com o nome parecido com \"${name.ifBlank { "…" }}\" são reconhecidas como este fixo e não contam em dobro.")
@@ -185,7 +193,7 @@ fun FixedEditor(initial: FixedExpense?, month: String, onDismiss: () -> Unit, on
             val d = day.toIntOrNull()
             Button(enabled = v != null && v > 0 && name.isNotBlank() && d != null && d in 1..31, onClick = {
                 onSave((initial ?: FixedExpense(name = "", amount = 0.0, categoryId = category, startMonth = month))
-                    .copy(name = name.trim(), amount = v!!, dueDay = d!!, categoryId = category)
+                    .copy(name = name.trim(), amount = v!!, dueDay = d!!, categoryId = category, viaPix = viaPix)
                     .let { if (forget) it.copy(matchKeys = emptyList(), excludes = emptyList()) else it })
             }) { Text("Salvar") }
         },

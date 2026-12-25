@@ -9,6 +9,7 @@ App Android pessoal para organizar as finanças como um jogo: missões mensais, 
 - **Quanto posso gastar hoje**: o que sobra dos potes de gasto ÷ dias restantes do mês.
 - **Balanço patrimonial mês a mês**: um snapshot por mês do que você tem e do que deve, com a evolução e o controle de gastos de cada mês.
 - **Medidor de saúde financeira**: nota de 0 a 100 por mês, de Indisciplinado a Exemplar, com o que mais pesou.
+- **Contas**: saldo de cada conta, salário somado no 5º dia útil e desconto da fatura e dos fixos no Pix quando você informa o pagamento.
 - **Captura automática do Nubank**: lê as notificações de compra, Pix e caixinha. Nada sai do celular.
 - **Aprende suas categorias**: corrigiu "JOSE DIARISTA" para Contas uma vez, nas próximas já vem certo.
 - **Contas fixas pagas pelo Nubank são reconhecidas** (valor igual a um fixo em aberto) e não contam em dobro.

@@ -58,6 +58,8 @@ data class FixedExpense(
     val matchKeys: List<String> = emptyList(),
     /** "nome|centavos" que você disse que NÃO são este fixo. */
     val excludes: List<String> = emptyList(),
+    /** Pago no Pix (fora da fatura)? null = o app deduz. */
+    val viaPix: Boolean? = null,
 )
 
 @Serializable
@@ -140,6 +142,43 @@ data class Snapshot(
 }
 
 @Serializable
+enum class AccountRole(val label: String, val emoji: String, val hint: String) {
+    SALARIO("Salário e pagamentos", "💼", "O salário cai aqui e daqui saem a fatura e os fixos no Pix."),
+    COMPRAS("Compras do dia a dia", "💳", "O app não desconta compras deste saldo. Atualize quando mudar."),
+    SEGURA("Zona segura", "🔒", "Dinheiro de emergência. Fica fora do disponível."),
+    OUTRA("Outra conta", "🏦", "Atualize o saldo quando mudar."),
+}
+
+/** Conta bancária. [base] é o saldo informado em [baseAt]; o saldo atual soma os movimentos depois disso. */
+@Serializable
+data class Account(
+    val id: String = newId(),
+    val name: String,
+    val role: AccountRole,
+    val base: Double = 0.0,
+    val baseAt: Long = 0,
+)
+
+@Serializable
+enum class MoveKind { SALARY, BILL }
+
+@Serializable
+data class BillLine(val label: String, val amount: Double)
+
+/** Entrada (+) ou saída (−) numa conta. Não é um gasto: não mexe nos potes. */
+@Serializable
+data class AccountMove(
+    val id: String = newId(),
+    val accountId: String,
+    val kind: MoveKind,
+    /** Mês do salário ou do pagamento (yyyy-MM). */
+    val month: String,
+    val amount: Double,
+    val at: Long,
+    val lines: List<BillLine> = emptyList(),
+)
+
+@Serializable
 data class AppData(
     val settings: Settings = Settings(),
     val incomes: List<IncomeSource> = emptyList(),
@@ -153,4 +192,10 @@ data class AppData(
     val snapshots: List<Snapshot> = emptyList(),
     /** Renda mensal congelada dos meses fechados: mudar o salário hoje não reescreve o passado. */
     val closedIncome: Map<String, Double> = emptyMap(),
+    val accounts: List<Account> = emptyList(),
+    val accountMoves: List<AccountMove> = emptyList(),
+    /** Meses em que você desfez o salário automático. */
+    val salarySkipped: Set<String> = emptySet(),
+    /** Primeiro mês em que o app pergunta se a fatura foi paga. */
+    val billsFrom: String = "",
 )

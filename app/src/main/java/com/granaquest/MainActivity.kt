@@ -26,7 +26,10 @@ import com.granaquest.data.Repository
 import com.granaquest.data.recoverWithdrawals
 import com.granaquest.logic.Budget
 import com.granaquest.logic.closeMonths
+import com.granaquest.logic.creditSalaries
+import java.time.LocalDate
 import com.granaquest.nubank.NubankListenerService
+import com.granaquest.ui.AccountsScreen
 import com.granaquest.ui.AchievementsScreen
 import com.granaquest.ui.FixedScreen
 import com.granaquest.ui.GranaTheme
@@ -55,7 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ResumeTick.value++
-        Repository.get(this).update { it.recoverWithdrawals().closeMonths(Budget.monthOf(System.currentTimeMillis())) }
+        Repository.get(this).update { it.recoverWithdrawals().closeMonths(Budget.monthOf(System.currentTimeMillis())).creditSalaries(LocalDate.now()) }
         NubankListenerService.ensureConnected(this)
     }
 }
@@ -66,6 +69,7 @@ private val tabs = listOf(
     Tab("🏰", "Início"),
     Tab("💳", "Gastos"),
     Tab("📌", "Fixos"),
+    Tab("🏦", "Contas"),
     Tab("🏆", "Conquistas"),
     Tab("⚙️", "Ajustes"),
 )
@@ -98,7 +102,7 @@ fun App(repo: Repository) {
                         selected = tab == i,
                         onClick = { tab = i; if (i != 1) reviewFilter = false },
                         icon = { Text(t.emoji, fontSize = 20.sp) },
-                        label = { Text(t.label, fontSize = 11.sp) },
+                        label = { Text(t.label, fontSize = 10.sp, maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -109,7 +113,8 @@ fun App(repo: Repository) {
                 0 -> HomeScreen(data, repo, update, onReview = { reviewFilter = true; tab = 1 }, onGoTo = { tab = it })
                 1 -> TransactionsScreen(data, repo, reviewFilter, onFilterChange = { reviewFilter = it })
                 2 -> FixedScreen(data, repo)
-                3 -> AchievementsScreen(data)
+                3 -> AccountsScreen(data, repo)
+                4 -> AchievementsScreen(data)
                 else -> SettingsScreen(data, repo, onUpdateFound = { update = it })
             }
         }

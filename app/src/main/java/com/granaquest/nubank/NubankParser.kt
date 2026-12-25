@@ -57,6 +57,9 @@ object NubankParser {
 
     fun toDouble(raw: String): Double? = raw.replace(".", "").replace(',', '.').toDoubleOrNull()
 
+    /** Primeiro valor em R$ do texto. */
+    fun amountIn(s: String): Double? = amountRe.find(s)?.groupValues?.get(1)?.let(::toDouble)
+
     private fun isStrongExpense(n: String): Boolean =
         ("compra" in n && ("aprovad" in n || "realizad" in n || "efetuad" in n)) ||
             "enviou" in n || "pix enviado" in n || "transferencia enviada" in n ||

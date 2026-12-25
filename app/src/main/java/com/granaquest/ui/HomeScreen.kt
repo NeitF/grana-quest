@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
+import com.granaquest.logic.Accounts
 import com.granaquest.logic.Balance
 import com.granaquest.logic.Budget
 import com.granaquest.logic.Healths
@@ -140,7 +141,7 @@ fun HomeScreen(
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     }) { Text("Ativar") }
                     Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { onGoTo(4) }) { Text("Passo a passo") }
+                    TextButton(onClick = { onGoTo(5) }) { Text("Passo a passo") }
                 }
             }
         }
@@ -153,7 +154,7 @@ fun HomeScreen(
                 Row {
                     Button(onClick = { NubankListenerService.forceReconnect(context) }) { Text("Reconectar") }
                     Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { onGoTo(4) }) { Text("Ajustes") }
+                    TextButton(onClick = { onGoTo(5) }) { Text("Ajustes") }
                 }
             }
         }
@@ -166,6 +167,20 @@ fun HomeScreen(
                     Column(Modifier.weight(1f)) {
                         Title("${s.pendingReview} ${if (s.pendingReview == 1) "lançamento novo" else "lançamentos novos"}")
                         Muted("Confira a categoria e ganhe +${Game.XP_TXN} XP cada")
+                    }
+                    Text("›", fontSize = 28.sp)
+                }
+            }
+        }
+
+        if (Accounts.billPending(data, today)) {
+            SectionCard(Modifier.clickable { onGoTo(3) }, container = MaterialTheme.colorScheme.secondaryContainer) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("💳", fontSize = 28.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Title("Já pagou a fatura deste mês?")
+                        Muted("Informe em Contas para descontar do saldo")
                     }
                     Text("›", fontSize = 28.sp)
                 }

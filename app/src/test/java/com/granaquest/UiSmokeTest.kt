@@ -133,6 +133,29 @@ class UiSmokeTest {
         rule.onNodeWithText("Fixos").performClick()
         rule.onNodeWithText("+ Adicionar gasto fixo").assertIsDisplayed()
 
+        // Contas: cadastra duas, informa o pagamento e confere o saldo
+        rule.onNodeWithText("Contas").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Itaú").onFirst().performScrollTo().performClick()
+        rule.onNode(hasSetTextAction() and hasText("Saldo: Itaú", substring = true)).performScrollTo().performTextInput("5000")
+        rule.onNode(hasSetTextAction() and hasText("Saldo: Nubank", substring = true)).performScrollTo().performTextInput("100")
+        rule.onNodeWithText("Salvar contas").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("R$ 5.100,00").performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText("Informar pagamento") or hasText("Ainda não estão: informar agora")).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction() and hasText("Total da fatura do Nubank", substring = true)).performScrollTo().performTextInput("1200")
+        // O aluguel não aparece na fatura: marca como Pix e entra no total
+        repo.update { d -> d.copy(fixed = d.fixed.map { it.copy(startMonth = Budget.ym(month).minusMonths(1).toString()) }) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Aluguel").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("R$ 2.700,00").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Paguei, descontar").performScrollTo().performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(-2700.0, repo.data.value.accountMoves.single { it.lines.isNotEmpty() }.amount, 0.001)
+        rule.onNodeWithText("Movimentos").performScrollTo().assertIsDisplayed()
+
         rule.onNodeWithText("Conquistas").performClick()
         rule.onAllNodesWithText("Primeiro passo").onFirst().performScrollTo().assertIsDisplayed()
 
