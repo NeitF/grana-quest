@@ -143,6 +143,27 @@ class AccountsTest {
         assertNull(cash("2026-12", at(2027, 1, 5)))
     }
 
+    @Test fun safeAccountIsTheEmergencyShield() {
+        // O saldo inicial de Ajustes não soma por cima da zona segura.
+        val d = base.copy(settings = base.settings.copy(reserveInitial = 9000.0))
+        assertEquals(9000.0, Budget.reserveBalance(d), 0.001)
+        assertEquals(9000.0, com.granaquest.logic.Game.player(d, day(2026, 12, 26)).reserve, 0.001)
+        // Caixinha fica no Nubank: soma, mesmo anterior ao saldo informado.
+        val box = d.ingestNubank("g", "Dinheiro guardado", "Você guardou R$ 200,00 na caixinha Viagem.", at(2026, 12, 11))
+        assertEquals(9200.0, Budget.reserveBalance(box), 0.001)
+        // Depósito na zona segura: antes do saldo informado já está nele; depois, soma até você atualizar.
+        fun dep(m: Int, dd: Int, y: Int) = d.copy(txns = listOf(Txn(date = at(y, m, dd), amount = 500.0, description = "Depósito", categoryId = "reserva")))
+        assertEquals(9000.0, Budget.reserveBalance(dep(12, 10, 2026)), 0.001)
+        val after = dep(1, 10, 2027)
+        assertEquals(9500.0, Budget.reserveBalance(after), 0.001)
+        val z = after.accounts.first { it.id == "z" }
+        assertEquals(9500.0, Budget.reserveBalance(after.saveAccount(z, 9500.0, at(2027, 1, 11))), 0.001)
+        // Snapshot do mês atual já traz a reserva certa; de mês passado, pergunta.
+        fun shield(m: String, now: Long) = Balance.draft(box, m, now).first { it.kind == BalanceKind.RESERVA }.value
+        assertEquals(9200.0, shield("2026-12", at(2026, 12, 27))!!, 0.001)
+        assertNull(shield("2026-12", at(2027, 1, 5)))
+    }
+
     @Test fun survivesBackup() {
         val d = base.payBill("2027-01", listOf(BillLine("Fatura do Nubank", 10.0)), at(2027, 1, 5))
         assertEquals(d, Repository.json.decodeFromString(AppData.serializer(), Repository.json.encodeToString(AppData.serializer(), d)))

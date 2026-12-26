@@ -1,14 +1,17 @@
 package com.granaquest.logic
 
+import com.granaquest.data.AccountRole
 import com.granaquest.data.AppData
 import com.granaquest.data.Bucket
 import com.granaquest.data.Categories
 import com.granaquest.data.FixedExpense
 import com.granaquest.data.Kind
+import com.granaquest.data.Source
 import com.granaquest.data.Strategies
 import com.granaquest.data.Strategy
 import com.granaquest.data.Txn
 import com.granaquest.data.TxnType
+import com.granaquest.nubank.NubankParser
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -180,14 +183,30 @@ object Budget {
         return count
     }
 
+    private val caixinhaRe = Regex("caixinha|rdb|aplicac|aplicou|guardou|guardad|investiu|resgat")
+
+    /** Guardado ou resgatado numa caixinha do Nubank (e não em outro banco). */
+    private fun isCaixinha(t: Txn): Boolean =
+        t.source != Source.MANUAL && caixinhaRe.containsMatchIn(NubankParser.norm("${t.description} ${t.raw.orEmpty()}"))
+
+    /**
+     * Reserva de emergência. Com contas "zona segura" cadastradas, elas são a reserva, mais as caixinhas do Nubank;
+     * o que foi guardado fora das caixinhas só soma depois do último saldo informado, porque antes já está nele.
+     * Sem zona segura, vale o saldo inicial de Ajustes + o que foi guardado.
+     */
     fun reserveBalance(d: AppData): Double {
+        val safe = d.accounts.filter { it.role == AccountRole.SEGURA }
+        val since = safe.maxOfOrNull { it.baseAt }
+        fun counts(date: Long, t: Txn?) = since == null || date > since || (t != null && isCaixinha(t))
         // Resgates entram negativos.
-        val fromTxns = d.txns.filter { it.fixedId == null && kindOf(it) == Kind.RESERVA }.sumOf { signed(it) }
+        val fromTxns = d.txns.filter { it.fixedId == null && kindOf(it) == Kind.RESERVA && counts(it.date, it) }.sumOf { signed(it) }
         val fromFixed = d.payments.filter { p ->
             val f = d.fixed.firstOrNull { it.id == p.fixedId } ?: return@filter false
-            Categories.byId(f.categoryId).kind == Kind.RESERVA
+            Categories.byId(f.categoryId).kind == Kind.RESERVA &&
+                counts(p.paidAt, p.txnId?.let { id -> d.txns.firstOrNull { it.id == id } })
         }.sumOf { it.amount }
-        return max(0.0, d.settings.reserveInitial + fromTxns + fromFixed)
+        val start = if (since == null) d.settings.reserveInitial else safe.sumOf { Accounts.balance(d, it) }
+        return max(0.0, start + fromTxns + fromFixed)
     }
 
     /** Custo essencial mensal estimado: fixos essenciais + média dos variáveis essenciais recentes. */

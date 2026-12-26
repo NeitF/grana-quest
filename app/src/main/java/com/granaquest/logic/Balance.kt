@@ -122,7 +122,12 @@ object Balance {
         // Saldos da aba Contas só valem para o mês atual: não sabemos quanto havia no fim de um mês passado.
         val cash = if (month == Budget.monthOf(now) && d.accounts.any { it.role != AccountRole.SEGURA })
             max(0.0, Accounts.available(d)) else null
-        val cashHint = cash?.let { "Soma da aba Contas, sem a zona segura. Confira se ela está na Reserva." }
+        val cashHint = cash?.let { "Soma da aba Contas, sem a zona segura, que entra na Reserva." }
+
+        // Com zona segura, a reserva de hoje é conhecida; a de um mês passado, não.
+        val safe = d.accounts.any { it.role == AccountRole.SEGURA }
+        val shield = if (safe && month == Budget.monthOf(now)) round2(Budget.reserveBalance(d)) else null
+        val shieldHint = "Zona segura da aba Contas mais as caixinhas do Nubank."
 
         if (base == null) {
             val reserve = round2(d.settings.reserveInitial + saved(d, Kind.RESERVA, Long.MIN_VALUE, until))
@@ -130,7 +135,8 @@ object Balance {
             val calc = "Calculado pelo app. Corrija se o valor real for outro."
             return listOf(
                 DraftItem(newId(), "Dinheiro em conta", BalanceKind.CONTA, cash, hint = cashHint),
-                DraftItem(newId(), "Reserva de emergência", BalanceKind.RESERVA, max(0.0, reserve), hint = calc),
+                DraftItem(newId(), "Reserva de emergência", BalanceKind.RESERVA, if (safe) shield else max(0.0, reserve),
+                    hint = if (safe) shieldHint else calc),
                 DraftItem(newId(), "Investimentos", BalanceKind.INVESTIMENTO, max(0.0, invested), hint = calc),
                 DraftItem(newId(), "Fatura do cartão em aberto", BalanceKind.CARTAO, null),
                 DraftItem(newId(), "Parcelas futuras do cartão", BalanceKind.PARCELAS, parcels, hint = calc),
@@ -146,6 +152,8 @@ object Balance {
             val before = prev?.items?.firstOrNull { it.id == item.id }?.value
             val plus = pending.remove(item.kind)
             when {
+                existing == null && shield != null && item.kind == BalanceKind.RESERVA && base.items.count { it.kind == BalanceKind.RESERVA } == 1 ->
+                    DraftItem(item.id, item.name, item.kind, shield, before, shieldHint)
                 plus != null -> DraftItem(item.id, item.name, item.kind, round2(max(0.0, item.value + plus)), before,
                     "Já conta o que você guardou e resgatou desde o último snapshot. Ajuste com o rendimento.")
                 existing != null -> DraftItem(item.id, item.name, item.kind, item.value, before)

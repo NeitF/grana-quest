@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.granaquest.ResumeTick
+import com.granaquest.data.AccountRole
 import com.granaquest.data.AppData
 import com.granaquest.data.Repository
 import com.granaquest.logic.BucketStatus
@@ -215,7 +216,8 @@ fun HomeScreen(
             IncomeCard(s)
             BalanceCard(data, today, onClick = { openBalance = Balance.due(data, today) ?: month })
             s.buckets.forEach { b -> BucketCard(b, onClick = { openBucket = b.bucket.id }) }
-            ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths)
+            ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths,
+                data.accounts.filter { it.role == AccountRole.SEGURA }.map { it.name })
         }
         Gap(8)
     }
@@ -334,7 +336,7 @@ private fun IncomeCard(s: MonthSummary) {
 }
 
 @Composable
-private fun ShieldCard(reserve: Double, target: Double, months: Double, goalMonths: Int) {
+private fun ShieldCard(reserve: Double, target: Double, months: Double, goalMonths: Int, safe: List<String>) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("🛡️", fontSize = 24.sp)
@@ -349,5 +351,6 @@ private fun ShieldCard(reserve: Double, target: Double, months: Double, goalMont
         Bar(if (target > 0) (reserve / target).toFloat() else 0f, Gold)
         Gap(6)
         Muted("${money(reserve)} de ${money(target)}" + if (reserve < target) " · priorize o escudo antes de investir" else " · escudo completo! Agora é investir 🚀")
+        if (safe.isNotEmpty()) Muted("Conta ${safe.joinToString(" e ")} (zona segura) e as caixinhas do Nubank.")
     }
 }

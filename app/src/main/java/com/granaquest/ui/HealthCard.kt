@@ -29,6 +29,7 @@ import com.granaquest.logic.Health
 import com.granaquest.logic.HealthLevel
 import com.granaquest.logic.HealthPart
 import com.granaquest.logic.Healths
+import kotlin.math.roundToInt
 
 fun healthColor(l: HealthLevel): Color = when (l) {
     HealthLevel.INDISCIPLINADO -> Bad
@@ -66,13 +67,20 @@ fun HealthCard(h: Health?, month: String, closed: Boolean, detailed: Boolean, on
             if (detailed) {
                 Gap(10)
                 h.parts.forEach { p ->
-                    KeyValue(p.part.label, "${p.points} de ${p.max}")
-                    Bar(if (p.max > 0) p.points.toFloat() / p.max else 0f, MaterialTheme.colorScheme.primary, height = 6)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.part.label, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Muted("${p.points} de ${p.max} pontos")
+                    }
+                    Gap(4)
+                    healthLines(h, p.part).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     Gap(6)
+                    Bar(if (p.max > 0) p.points.toFloat() / p.max else 0f, MaterialTheme.colorScheme.primary, height = 6)
+                    Gap(12)
                 }
-                Muted("${h.daysOk} de ${h.days} dias dentro do orçamento diário.")
+                Muted("A nota é a soma dos pontos, até 100.")
+                if (h.pendingFixed > 0.005) Muted("Os valores já contam ${money(h.pendingFixed)} de fixos que ainda vão cair.")
                 if (h.overspent) Muted("Gastou mais do que ganhou: a nota fica no máximo em ${Healths.OVERSPENT_CAP}.")
-                if (h.partial) Muted("Mês em andamento: a nota compara o seu ritmo com o esperado até hoje.")
+                if (h.partial) Muted("Mês em andamento: \"até hoje\" é a parte do mês que já passou.")
                 Gap(4)
                 Muted(HealthLevel.entries.joinToString(" · ") { "${it.label} ${it.from}+" })
             }
@@ -82,6 +90,35 @@ fun HealthCard(h: Health?, month: String, closed: Boolean, detailed: Boolean, on
             Muted("Toque para ver a nota em detalhe e mês a mês ›")
         }
     }
+}
+
+private fun percent(v: Double) = "${(v * 100).roundToInt()}%"
+
+/** O critério em frases, com os valores do mês. */
+fun healthLines(h: Health, part: HealthPart): List<String> = when (part) {
+    HealthPart.LIMITES -> h.limits.map { l ->
+        val mark = if (l.ok >= 1) "✅" else if (l.ok > 0) "⚠️" else "❌"
+        val used = money(l.used)
+        "$mark ${l.name}: " + when {
+            l.used > l.limit + 0.005 ->
+                "$used de ${money(l.limit)}, passou ${money(l.used - l.limit)}" + if (l.limit > 0) " (${percent(l.used / l.limit - 1)})" else ""
+            l.ok < 1 -> "$used, e até hoje cabiam ${money(l.allowed)} (limite do mês: ${money(l.limit)})"
+            else -> "$used de ${money(l.limit)}"
+        }
+    }
+    HealthPart.GUARDAR -> h.saving?.let { s ->
+        val mark = if (s.done >= s.expected - 0.005) "✅" else if (s.done > 0) "⚠️" else "❌"
+        val text = if (s.done > 0) "Guardou ${money(s.done)}" else if (s.done < 0) "Resgatou ${money(-s.done)} a mais do que guardou" else "Não guardou nada"
+        listOf("$mark $text" + when {
+            !h.partial || s.done >= s.target - 0.005 -> ". Meta do mês: ${money(s.target)}" + if (s.done > 0) " (${percent(s.done / s.target)})" else ""
+            else -> ". Esperado até hoje: ${money(s.expected)} (meta do mês: ${money(s.target)})"
+        })
+    }.orEmpty()
+    HealthPart.CONSTANCIA -> listOf(
+        if (h.dailyBase <= 0) "❌ Os fixos já ocupam todo o limite de gastos, então não sobra orçamento por dia"
+        else (if (h.daysOk == h.days) "✅" else if (h.daysOk > 0) "⚠️" else "❌") +
+            " ${h.daysOk} de ${h.days} dias com até ${money(h.dailyBase)} de gastos (sem os fixos)",
+    )
 }
 
 private fun advice(h: Health): String = when {

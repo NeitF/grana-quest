@@ -164,13 +164,18 @@ fun SettingsScreen(data: AppData, repo: Repository, onUpdateFound: (Updater.Rele
                 }
             }
             Gap(6)
-            MoneyField(reserveText, { reserveText = it }, "Quanto você já tem guardado hoje")
-            Gap(4)
-            FilledTonalButton(enabled = parseMoney(reserveText.ifBlank { "0" }) != null, onClick = {
-                val v = parseMoney(reserveText.ifBlank { "0" }) ?: 0.0
-                repo.update { it.copy(settings = it.settings.copy(reserveInitial = v)) }
-                toast(context, "Saldo inicial da reserva salvo")
-            }) { Text("Salvar saldo") }
+            if (data.accounts.any { it.role == com.granaquest.data.AccountRole.SEGURA }) {
+                Muted("A reserva vem da zona segura, na aba Contas, mais o que você guardou em caixinhas desde que usa o app. " +
+                    "Tem uma caixinha mais antiga? Adicione em Contas como outra zona segura.")
+            } else {
+                MoneyField(reserveText, { reserveText = it }, "Quanto você já tem guardado hoje")
+                Gap(4)
+                FilledTonalButton(enabled = parseMoney(reserveText.ifBlank { "0" }) != null, onClick = {
+                    val v = parseMoney(reserveText.ifBlank { "0" }) ?: 0.0
+                    repo.update { it.copy(settings = it.settings.copy(reserveInitial = v)) }
+                    toast(context, "Saldo inicial da reserva salvo")
+                }) { Text("Salvar saldo") }
+            }
         }
 
         // Nubank

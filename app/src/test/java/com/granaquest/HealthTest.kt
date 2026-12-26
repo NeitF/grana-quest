@@ -9,6 +9,7 @@ import com.granaquest.logic.Budget
 import com.granaquest.logic.HealthLevel
 import com.granaquest.logic.HealthPart
 import com.granaquest.logic.Healths
+import com.granaquest.ui.healthLines
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -98,6 +99,19 @@ class HealthTest {
             txns = listOf(tx(12, 5, 50.0, "mercado")),
         )
         assertEquals(45, Healths.of(rent, "2026-12", LocalDate.of(2026, 12, 10))!!.parts.first { it.part == HealthPart.LIMITES }.points)
+    }
+
+    @Test fun criteriaAreExplainedWithTheNumbers() {
+        val closed = nov(tx(11, 3, 600.0, "reserva"), tx(11, 5, 2000.0, "mercado"), tx(11, 6, 1300.0, "lazer"))
+        assertEquals(listOf("✅ Essenciais: R$ 2.000,00 de R$ 2.500,00", "❌ Estilo de vida: R$ 1.300,00 de R$ 1.000,00, passou R$ 300,00 (30%)"),
+            healthLines(closed, HealthPart.LIMITES))
+        assertEquals(32, closed.parts.first { it.part == HealthPart.LIMITES }.points)
+        assertEquals(listOf("⚠️ Guardou R$ 600,00. Meta do mês: R$ 1.500,00 (40%)"), healthLines(closed, HealthPart.GUARDAR))
+        assertEquals(listOf("⚠️ 28 de 30 dias com até R$ 116,67 de gastos (sem os fixos)"), healthLines(closed, HealthPart.CONSTANCIA))
+
+        val now = Healths.of(base.copy(txns = listOf(tx(12, 5, 400.0, "lazer"))), "2026-12", LocalDate.of(2026, 12, 10))!!
+        assertEquals("⚠️ Estilo de vida: R$ 400,00, e até hoje cabiam R$ 322,58 (limite do mês: R$ 1.000,00)", healthLines(now, HealthPart.LIMITES)[1])
+        assertEquals(listOf("❌ Não guardou nada. Esperado até hoje: R$ 483,87 (meta do mês: R$ 1.500,00)"), healthLines(now, HealthPart.GUARDAR))
     }
 
     @Test fun notMeasuredWithoutEnoughData() {

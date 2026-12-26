@@ -25,6 +25,12 @@ enum class HealthPart(val label: String) {
 /** [points] de [max] pontos. */
 data class HealthScore(val part: HealthPart, val points: Int, val max: Int)
 
+/** Um pote de gasto: [allowed] é quanto cabia até hoje (igual a [limit] em mês fechado); [ok] vai de 0 a 1. */
+data class LimitDetail(val name: String, val used: Double, val allowed: Double, val limit: Double, val ok: Double)
+
+/** Quanto foi guardado e quanto era esperado até hoje (igual a [target] em mês fechado). */
+data class SavingDetail(val done: Double, val expected: Double, val target: Double)
+
 data class Health(
     val month: String,
     val score: Int,
@@ -35,6 +41,12 @@ data class Health(
     val partial: Boolean,
     val daysOk: Int,
     val days: Int,
+    val limits: List<LimitDetail>,
+    val saving: SavingDetail?,
+    /** Quanto cabe por dia em gastos variáveis. */
+    val dailyBase: Double,
+    /** Fixos do mês atual que ainda vão cair e já entraram na conta. */
+    val pendingFixed: Double,
 ) {
     val level: HealthLevel get() = HealthLevel.of(score)
     /** Onde mais se perdeu ponto; null se a nota é cheia. */
@@ -67,6 +79,7 @@ object Healths {
         val ratios = LinkedHashMap<HealthPart, Double>()
 
         val weight = s.spendBuckets.sumOf { it.bucket.percent }
+        val limits = ArrayList<LimitDetail>()
         if (weight > 0) {
             ratios[HealthPart.LIMITES] = s.spendBuckets.sumOf { b ->
                 // Os fixos contam inteiros; só a folga para variáveis acompanha os dias do mês.
@@ -77,13 +90,16 @@ object Healths {
                     allowed <= 0 -> 0.0
                     else -> (1 - (b.used / allowed - 1) / ZERO_AT).coerceIn(0.0, 1.0)
                 }
+                limits += LimitDetail(b.bucket.name, b.used, allowed, b.limit, ok)
                 ok * b.bucket.percent
             } / weight
         }
+        var saving: SavingDetail? = null
         if (s.futureTarget > 0) {
             // Mês fechado: aporte fixo que não foi pago não conta como guardado.
             val done = if (partial) s.futureDone else s.futureBuckets.sumOf { it.spent }
-            ratios[HealthPart.GUARDAR] = (done / (s.futureTarget * pace)).coerceIn(0.0, 1.0)
+            saving = SavingDetail(done, s.futureTarget * pace, s.futureTarget)
+            ratios[HealthPart.GUARDAR] = (done / saving.expected).coerceIn(0.0, 1.0)
         }
 
         val first = maxOf(ym.atDay(1), startedOn)
@@ -103,6 +119,7 @@ object Healths {
         }
         val overspent = s.spendUsed > s.income + 0.005
         val score = raw.roundToInt().let { if (overspent) minOf(it, OVERSPENT_CAP) else it }
-        return Health(month, score, parts, overspent, partial, daysOk, dates.size)
+        return Health(month, score, parts, overspent, partial, daysOk, dates.size, limits, saving, base,
+            if (partial) s.pendingFixed else 0.0)
     }
 }
