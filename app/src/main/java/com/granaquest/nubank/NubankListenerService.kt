@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationManagerCompat
 import com.granaquest.data.Repository
 import com.granaquest.data.ingestNubank
+import com.granaquest.notify.ReminderNotifier
 
 /** Escuta as notificações do app do Nubank e transforma compras/Pix em lançamentos. */
 class NubankListenerService : NotificationListenerService() {
@@ -33,6 +34,8 @@ class NubankListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         connected = true
         runCatching { handle(sbn) }
+        // Reforço: se o HyperOS segurar o alarme diário, os lembretes saem por aqui.
+        runCatching { ReminderNotifier.check(applicationContext) }
     }
 
     private fun handle(sbn: StatusBarNotification) {

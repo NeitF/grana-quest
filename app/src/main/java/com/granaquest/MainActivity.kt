@@ -27,15 +27,17 @@ import com.granaquest.data.recoverWithdrawals
 import com.granaquest.logic.Budget
 import com.granaquest.logic.closeMonths
 import com.granaquest.logic.creditSalaries
+import com.granaquest.logic.seedReminders
+import com.granaquest.notify.ReminderNotifier
 import java.time.LocalDate
 import com.granaquest.nubank.NubankListenerService
 import com.granaquest.ui.AccountsScreen
-import com.granaquest.ui.AchievementsScreen
 import com.granaquest.ui.FixedScreen
 import com.granaquest.ui.GranaTheme
 import com.granaquest.ui.HomeScreen
 import com.granaquest.ui.ReminderBar
 import com.granaquest.ui.ReminderDialog
+import com.granaquest.ui.WishesScreen
 import com.granaquest.ui.WithReminder
 import com.granaquest.ui.OnboardingScreen
 import com.granaquest.ui.SettingsScreen
@@ -58,7 +60,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ResumeTick.value++
-        Repository.get(this).update { it.recoverWithdrawals().closeMonths(Budget.monthOf(System.currentTimeMillis())).creditSalaries(LocalDate.now()) }
+        Repository.get(this).update { it.recoverWithdrawals().closeMonths(Budget.monthOf(System.currentTimeMillis())).creditSalaries(LocalDate.now())
+            .seedReminders(LocalDate.now(), System.currentTimeMillis()) }
+        runCatching { ReminderNotifier.schedule(this) }
         NubankListenerService.ensureConnected(this)
     }
 }
@@ -70,7 +74,7 @@ private val tabs = listOf(
     Tab("💳", "Gastos"),
     Tab("📌", "Fixos"),
     Tab("🏦", "Contas"),
-    Tab("🏆", "Conquistas"),
+    Tab("🎁", "Desejos"),
     Tab("⚙️", "Ajustes"),
 )
 
@@ -114,7 +118,7 @@ fun App(repo: Repository) {
                 1 -> TransactionsScreen(data, repo, reviewFilter, onFilterChange = { reviewFilter = it })
                 2 -> FixedScreen(data, repo)
                 3 -> AccountsScreen(data, repo)
-                4 -> AchievementsScreen(data)
+                4 -> WishesScreen(data, repo)
                 else -> SettingsScreen(data, repo, onUpdateFound = { update = it })
             }
         }

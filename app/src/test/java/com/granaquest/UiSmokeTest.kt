@@ -15,6 +15,7 @@ import com.granaquest.data.Repository
 import com.granaquest.data.ingestNubank
 import com.granaquest.data.FixedExpense
 import com.granaquest.logic.Budget
+import com.granaquest.logic.seedReminders
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,8 +157,37 @@ class UiSmokeTest {
         org.junit.Assert.assertEquals(-2700.0, repo.data.value.accountMoves.single { it.lines.isNotEmpty() }.amount, 0.001)
         rule.onNodeWithText("Movimentos").performScrollTo().assertIsDisplayed()
 
-        rule.onNodeWithText("Conquistas").performClick()
+        // Desejos: adiciona um jogo e recebe o veredito
+        rule.onNodeWithText("Desejos").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("+ Adicionar desejo").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction() and hasText("O que você quer", substring = true)).performTextInput("Jogo novo")
+        rule.onNode(hasSetTextAction() and hasText("Preço", substring = true)).performTextInput("90")
+        rule.onNodeWithText("Salvar desejo").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Jogo novo").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Cabe à vista em Estilo de vida.", substring = true).performScrollTo().assertIsDisplayed()
+
+        // Lembretes: o app atualizado já traz o Imposto de Renda; cadastra o IPVA pela sugestão
+        repo.update { it.seedReminders(LocalDate.now(), now) }
+        rule.onNodeWithText("Início").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Toque para ver os lembretes ›").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Declaração do Imposto de Renda").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("IPVA").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction() and hasText("Valor (se souber)", substring = true)).performScrollTo().performTextInput("300")
+        rule.onNodeWithText("Salvar lembrete").performScrollTo().performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(300.0, repo.data.value.reminders.single { it.title == "IPVA" }.amount!!, 0.001)
+        rule.onNodeWithText("‹ Início").performScrollTo().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("🏆 Toque para ver as conquistas ›").performScrollTo().performClick()
         rule.onAllNodesWithText("Primeiro passo").onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("‹ Início").performClick()
 
         rule.onNodeWithText("Ajustes").performClick()
         rule.onNodeWithText("🧭 Estratégia").assertIsDisplayed()

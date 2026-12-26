@@ -49,6 +49,8 @@ import com.granaquest.logic.Accounts
 import com.granaquest.logic.Balance
 import com.granaquest.logic.Budget
 import com.granaquest.logic.Healths
+import com.granaquest.logic.Reminders
+import androidx.activity.compose.BackHandler
 import com.granaquest.logic.Game
 import com.granaquest.nubank.NubankListenerService
 import com.granaquest.update.Updater
@@ -76,6 +78,21 @@ fun HomeScreen(
 
     var openBalance by rememberSaveable { mutableStateOf<String?>(null) }
 
+    var openAchievements by rememberSaveable { mutableStateOf(false) }
+    var openReminders by rememberSaveable { mutableStateOf(false) }
+
+    if (openAchievements) {
+        BackHandler { openAchievements = false }
+        Column(Modifier.fillMaxSize()) {
+            TextButton(onClick = { openAchievements = false }, modifier = Modifier.padding(start = 16.dp, top = 8.dp)) { Text("‹ Início") }
+            Box(Modifier.weight(1f)) { AchievementsScreen(data) }
+        }
+        return
+    }
+    if (openReminders) {
+        RemindersScreen(data, repo, today, "‹ Início") { openReminders = false }
+        return
+    }
     openBucket?.let { id ->
         BucketScreen(data, repo, id, month, onBack = { openBucket = null })
         return
@@ -113,7 +130,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Cabeçalho do jogador
-        SectionCard(container = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        SectionCard(Modifier.clickable { openAchievements = true }, container = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Nível ${player.level}", color = Gold, fontWeight = FontWeight.Bold)
@@ -128,6 +145,8 @@ fun HomeScreen(
             Bar(player.levelProgress, Gold)
             Gap(4)
             Muted("${player.xp} XP · faltam ${player.nextLevelXp - player.xp} para o nível ${player.level + 1}")
+            Gap(4)
+            Muted("🏆 Toque para ver as conquistas ›")
         }
 
         update?.takeIf { it.isNewer }?.let { UpdateCard(it) }
@@ -188,6 +207,9 @@ fun HomeScreen(
             }
         }
 
+        val reminderOpen = remember(data, today) { Reminders.open(data, today).isNotEmpty() }
+        if (reminderOpen) RemindersCard(data, today) { openReminders = true }
+
         // Missão do mês
         SectionCard {
             Muted("Missão de ${monthLabel(month)} · ${s.strategy.name}")
@@ -197,7 +219,8 @@ fun HomeScreen(
                 Gap(8)
                 Button(onClick = { onGoTo(2) }) { Text("Cadastrar renda") }
             } else {
-                val daily = Budget.dailyAllowance(s, today)
+                val reserved = Reminders.reserved(data, month, today)
+                val daily = Budget.dailyAllowance(s, today, reserved)
                 val daysLeft = today.lengthOfMonth() - today.dayOfMonth + 1
                 Text("Pode gastar hoje", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
@@ -207,6 +230,7 @@ fun HomeScreen(
                     color = if (daily > 0) Good else Bad,
                 )
                 Muted("por dia nos próximos $daysLeft dias · renda do mês ${money(s.income)}")
+                if (reserved > 0) Muted("já separando ${money(reserved)} para os lembretes")
             }
         }
 
@@ -219,6 +243,7 @@ fun HomeScreen(
             ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths,
                 data.accounts.filter { it.role == AccountRole.SEGURA }.map { it.name })
         }
+        if (!reminderOpen) RemindersCard(data, today) { openReminders = true }
         Gap(8)
     }
 }

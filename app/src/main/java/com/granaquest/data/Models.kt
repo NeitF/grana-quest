@@ -178,6 +178,35 @@ data class AccountMove(
     val lines: List<BillLine> = emptyList(),
 )
 
+/** Algo que você quer comprar. */
+@Serializable
+data class Wish(
+    val id: String = newId(),
+    val name: String,
+    val price: Double,
+    val categoryId: String,
+    /** Máximo de parcelas sem juros que a loja oferece. */
+    val maxInstallments: Int = 12,
+    val boughtAt: Long? = null,
+)
+
+/** Obrigação com prazo. Datas em yyyy-MM-dd. */
+@Serializable
+data class Reminder(
+    val id: String = newId(),
+    val title: String,
+    val date: String,
+    val yearly: Boolean,
+    val leadDays: Int,
+    val amount: Double? = null,
+    val note: String = "",
+    val createdAt: Long,
+    /** Último prazo já resolvido. */
+    val doneUntil: String? = null,
+    /** Última etapa notificada. */
+    val notified: String? = null,
+)
+
 @Serializable
 data class AppData(
     val settings: Settings = Settings(),
@@ -198,4 +227,7 @@ data class AppData(
     val salarySkipped: Set<String> = emptySet(),
     /** Primeiro mês em que o app pergunta se a fatura foi paga. */
     val billsFrom: String = "",
+    val wishes: List<Wish> = emptyList(),
+    val reminders: List<Reminder> = emptyList(),
+    val remindersSeeded: Boolean = false,
 )

@@ -150,9 +150,9 @@ object Budget {
     }
 
     /** Quanto ainda dá para gastar por dia até o fim do mês (contando hoje). */
-    fun dailyAllowance(s: MonthSummary, today: LocalDate): Double {
+    fun dailyAllowance(s: MonthSummary, today: LocalDate, reserved: Double = 0.0): Double {
         val daysLeft = today.lengthOfMonth() - today.dayOfMonth + 1
-        return max(0.0, s.spendLimit - s.spendUsed) / daysLeft
+        return max(0.0, s.spendLimit - s.spendUsed - reserved) / daysLeft
     }
 
     /** Orçamento diário "de base" para gastos variáveis num mês. */
