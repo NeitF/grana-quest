@@ -68,6 +68,11 @@ fun WishesScreen(data: AppData, repo: Repository) {
     val month = Budget.monthOf(today)
     var editing by remember { mutableStateOf<Wish?>(null) }
     var reminders by remember { mutableStateOf(false) }
+    var forecast by remember { mutableStateOf(false) }
+    if (forecast) {
+        ForecastScreen(data, repo, today, "‹ Desejos") { forecast = false }
+        return
+    }
     if (reminders) {
         RemindersScreen(data, repo, today, "‹ Desejos") { reminders = false }
         return
@@ -95,9 +100,10 @@ fun WishesScreen(data: AppData, repo: Repository) {
                 KeyValue("${b.bucket.emoji} ${b.bucket.name}", money(v.coerceAtLeast(0.0)), if (v > 0) Good else Bad)
             }
             Gap(4)
-            Muted("Já descontei os fixos a pagar" + (if (Reminders.reserved(data, month, today) > 0) " e o que precisa separar para os lembretes" else "") +
+            Muted("Já descontei as parcelas do cartão e os fixos a pagar" + (if (Reminders.reserved(data, month, today) > 0) " e o que precisa separar para os lembretes" else "") +
                 ". Cada desejo é avaliado sozinho.")
         }
+        if (s.income > 0) ForecastCard(data, today) { forecast = true }
         if (wanted.isEmpty()) Muted("Nenhum desejo ainda. Adicione um curso, um jogo, uma viagem…")
         checks.forEach { (w, c) -> WishCard(w, c, onEdit = { editing = w }) { repo.update { it.saveWish(w.copy(boughtAt = System.currentTimeMillis())) } } }
         Button(onClick = { editing = Wish(name = "", price = 0.0, categoryId = "lazer") }) { Text("+ Adicionar desejo") }

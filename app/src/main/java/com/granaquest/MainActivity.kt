@@ -27,6 +27,7 @@ import com.granaquest.data.recoverWithdrawals
 import com.granaquest.logic.Budget
 import com.granaquest.logic.closeMonths
 import com.granaquest.logic.creditSalaries
+import com.granaquest.logic.expandOldInstallments
 import com.granaquest.logic.seedReminders
 import com.granaquest.notify.ReminderNotifier
 import java.time.LocalDate
@@ -61,7 +62,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         ResumeTick.value++
         Repository.get(this).update { it.recoverWithdrawals().closeMonths(Budget.monthOf(System.currentTimeMillis())).creditSalaries(LocalDate.now())
-            .seedReminders(LocalDate.now(), System.currentTimeMillis()) }
+            .seedReminders(LocalDate.now(), System.currentTimeMillis())
+            .expandOldInstallments(Budget.monthOf(LocalDate.now())) }
         runCatching { ReminderNotifier.schedule(this) }
         NubankListenerService.ensureConnected(this)
     }

@@ -89,6 +89,11 @@ fun HomeScreen(
         }
         return
     }
+    var openForecast by rememberSaveable { mutableStateOf(false) }
+    if (openForecast) {
+        ForecastScreen(data, repo, today, "‹ Início") { openForecast = false }
+        return
+    }
     if (openReminders) {
         RemindersScreen(data, repo, today, "‹ Início") { openReminders = false }
         return
@@ -238,6 +243,7 @@ fun HomeScreen(
             val health = remember(data, today) { Healths.of(data, month, today) }
             HealthCard(health, month, closed = false, detailed = false, onClick = { openBalance = month })
             IncomeCard(s)
+            ForecastCard(data, today) { openForecast = true }
             BalanceCard(data, today, onClick = { openBalance = Balance.due(data, today) ?: month })
             s.buckets.forEach { b -> BucketCard(b, onClick = { openBucket = b.bucket.id }) }
             ShieldCard(player.reserve, player.reserveTarget, player.shieldMonths, data.settings.emergencyMonths,

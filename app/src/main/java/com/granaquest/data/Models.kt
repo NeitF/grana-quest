@@ -230,4 +230,6 @@ data class AppData(
     val wishes: List<Wish> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
     val remindersSeeded: Boolean = false,
+    /** As próximas parcelas das compras antigas já foram criadas. */
+    val installmentsExpanded: Boolean = false,
 )

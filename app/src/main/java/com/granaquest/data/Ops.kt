@@ -1,6 +1,7 @@
 package com.granaquest.data
 
 import com.granaquest.logic.Budget
+import com.granaquest.logic.Installments
 import com.granaquest.nubank.Categorizer
 import com.granaquest.nubank.NubankParser
 import java.time.YearMonth
@@ -53,6 +54,12 @@ fun AppData.saveTxn(old: Txn?, new: Txn, updateFixedAmount: Boolean = false): Ap
         old.categoryId != n.categoryId && fid == null
     ) {
         d = d.learn(old.description, n.categoryId)
+    }
+    // Trocar a categoria de uma parcela vale para as próximas da mesma compra.
+    if (old != null && old.categoryId != n.categoryId && Installments.info(old) != null) {
+        d = d.copy(txns = d.txns.map {
+            if (it.id != old.id && it.date > old.date && Installments.samePurchase(old, it)) it.copy(categoryId = n.categoryId) else it
+        })
     }
     return d.upsertTxn(n)
 }
@@ -250,17 +257,17 @@ fun AppData.recoverWithdrawals(): AppData {
 private val parcelaInfo = Regex("""(?i)parcela\s+(\d+)\s*/\s*(\d+)""")
 
 /** Uma linha "X - Parcela 3/12" do CSV já existe se uma notificação parcelada criou a mesma parcela. */
-private fun isParcelaDup(existing: List<Txn>, used: MutableSet<String>, t: Txn): Boolean {
-    val p = parcelaInfo.find(t.description) ?: return false
+private fun parcelaDup(existing: List<Txn>, used: MutableSet<String>, t: Txn): Txn? {
+    val p = parcelaInfo.find(t.description) ?: return null
     val k = FixedMatcher.tokens(t.description).joinToString("")
-    val match = existing.firstOrNull { e ->
+    val match = existing.filter { e ->
         e.id !in used && e.type == t.type && abs(e.amount - t.amount) <= 0.05 &&
             abs(e.date - t.date) <= 45L * 86_400_000L &&
             parcelaInfo.find(e.description)?.let { it.groupValues[1] == p.groupValues[1] && it.groupValues[2] == p.groupValues[2] } == true &&
             FixedMatcher.tokens(e.description).joinToString("").let { ek -> ek.isNotEmpty() && (ek.contains(k) || k.contains(ek)) }
-    } ?: return false
+    }.minWithOrNull(compareBy({ !Installments.exactName(it.description, t.description) }, { abs(it.date - t.date) })) ?: return null
     used += match.id
-    return true
+    return match
 }
 
 /**
@@ -270,7 +277,9 @@ private fun isParcelaDup(existing: List<Txn>, used: MutableSet<String>, t: Txn):
  *  - estornos entram como valor que volta para o pote.
  */
 fun AppData.importTxns(list: List<Txn>): Pair<AppData, Int> {
-    fun k(t: Txn) = "${t.type}|${Budget.dateOf(t.date)}|${FixedMatcher.cents(t.amount)}"
+    // As parcelas de compras antigas caem todas no dia 1º: o número da parcela ajuda a não confundir lojas de mesmo valor.
+    fun k(t: Txn) = "${t.type}|${Budget.dateOf(t.date)}|${FixedMatcher.cents(t.amount)}" +
+        (Installments.info(t)?.takeIf { it.first > 1 }?.let { "|${it.first}/${it.second}" } ?: "")
     val counts = HashMap<String, Int>()
     txns.forEach { counts.merge(k(it), 1, Int::plus) }
     val existing = txns
@@ -278,10 +287,11 @@ fun AppData.importTxns(list: List<Txn>): Pair<AppData, Int> {
     var d = this
     var added = 0
     for (t0 in list.sortedBy { it.date }) {
+        val twin = parcelaDup(existing, used, t0)
+        if (twin != null) { counts.computeIfPresent(k(twin)) { _, c -> c - 1 }; continue }
         val key = k(t0)
         val c = counts[key] ?: 0
         if (c > 0) { counts[key] = c - 1; continue }
-        if (isParcelaDup(existing, used, t0)) continue
         val t = if (t0.type == TxnType.REFUND && !Categories.isFuture(Budget.kindOf(t0))) t0.copy(categoryId = d.refundCategory(t0.description.removePrefix("Estorno: "), t0.date)) else t0
         val (nd, nt) = FixedMatcher.apply(d, t)
         d = nd.copy(txns = nd.txns + nt)

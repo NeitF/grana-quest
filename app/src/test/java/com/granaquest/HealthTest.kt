@@ -107,7 +107,7 @@ class HealthTest {
             healthLines(closed, HealthPart.LIMITES))
         assertEquals(32, closed.parts.first { it.part == HealthPart.LIMITES }.points)
         assertEquals(listOf("⚠️ Guardou R$ 600,00. Meta do mês: R$ 1.500,00 (40%)"), healthLines(closed, HealthPart.GUARDAR))
-        assertEquals(listOf("⚠️ 28 de 30 dias com até R$ 116,67 de gastos (sem os fixos)"), healthLines(closed, HealthPart.CONSTANCIA))
+        assertEquals(listOf("⚠️ 28 de 30 dias com até R$ 116,67 de gastos (sem fixos e parcelas)"), healthLines(closed, HealthPart.CONSTANCIA))
 
         val now = Healths.of(base.copy(txns = listOf(tx(12, 5, 400.0, "lazer"))), "2026-12", LocalDate.of(2026, 12, 10))!!
         assertEquals("⚠️ Estilo de vida: R$ 400,00, e até hoje cabiam R$ 322,58 (limite do mês: R$ 1.000,00)", healthLines(now, HealthPart.LIMITES)[1])

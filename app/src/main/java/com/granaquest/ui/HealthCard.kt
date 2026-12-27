@@ -115,9 +115,9 @@ fun healthLines(h: Health, part: HealthPart): List<String> = when (part) {
         })
     }.orEmpty()
     HealthPart.CONSTANCIA -> listOf(
-        if (h.dailyBase <= 0) "❌ Os fixos já ocupam todo o limite de gastos, então não sobra orçamento por dia"
+        if (h.dailyBase <= 0) "❌ Fixos e parcelas já ocupam todo o limite de gastos, então não sobra orçamento por dia"
         else (if (h.daysOk == h.days) "✅" else if (h.daysOk > 0) "⚠️" else "❌") +
-            " ${h.daysOk} de ${h.days} dias com até ${money(h.dailyBase)} de gastos (sem os fixos)",
+            " ${h.daysOk} de ${h.days} dias com até ${money(h.dailyBase)} de gastos (sem fixos e parcelas)",
     )
 }
 

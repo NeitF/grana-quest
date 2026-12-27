@@ -169,6 +169,19 @@ class UiSmokeTest {
         rule.onNodeWithText("Jogo novo").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Cabe à vista em Estilo de vida.", substring = true).performScrollTo().assertIsDisplayed()
 
+        // Próximos meses: digita o total de uma fatura e ele entra na previsão
+        rule.onNodeWithText("Toque para ver a previsão e trazer suas faturas ›").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Digitar o total das faturas").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("432,10")
+        rule.onNodeWithText("Salvar faturas").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Você já deve em parcelas", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("R$ 432,10").onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("‹ Desejos").performScrollTo().performClick()
+        rule.waitForIdle()
+
         // Lembretes: o app atualizado já traz o Imposto de Renda; cadastra o IPVA pela sugestão
         repo.update { it.seedReminders(LocalDate.now(), now) }
         rule.onNodeWithText("Início").performClick()

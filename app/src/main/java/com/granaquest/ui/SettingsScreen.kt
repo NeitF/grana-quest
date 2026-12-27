@@ -49,8 +49,6 @@ import com.granaquest.ResumeTick
 import com.granaquest.data.AppData
 import com.granaquest.data.Repository
 import com.granaquest.data.Strategies
-import com.granaquest.data.importTxns
-import com.granaquest.nubank.CsvImport
 import com.granaquest.nubank.NubankListenerService
 import com.granaquest.update.Updater
 import kotlinx.coroutines.launch
@@ -99,20 +97,7 @@ fun SettingsScreen(data: AppData, repo: Repository, onUpdateFound: (Updater.Rele
     var reserveText by remember { mutableStateOf(moneyInput(st.reserveInitial)) }
     var pendingImport by remember { mutableStateOf<String?>(null) }
 
-    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        val text = readText(context, uri) ?: return@rememberLauncherForActivityResult toast(context, "Não consegui ler o arquivo")
-        val list = CsvImport.parse(text, repo.data.value.settings.merchantRules)
-        if (list.isEmpty()) return@rememberLauncherForActivityResult toast(context, "Nenhum lançamento reconhecido no CSV")
-        var added = 0
-        val before = repo.data.value.txns.map { it.id }.toSet()
-        repo.update { d -> d.importTxns(list).also { added = it.second }.first }
-        val fresh = repo.data.value.txns.filter { it.id !in before }
-        val fixedOk = fresh.count { it.fixedId != null && it.linkNote == null }
-        val ask = fresh.count { it.linkNote != null }
-        toast(context, "$added importados (${list.size - added} já existiam) · $fixedOk reconhecidos como fixos" +
-            if (ask > 0) " · $ask perguntas para você em Gastos" else "")
-    }
+    val pickCsv = rememberCsvImporter(repo)
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         runCatching {
@@ -210,12 +195,12 @@ fun SettingsScreen(data: AppData, repo: Repository, onUpdateFound: (Updater.Rele
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
                 }) { Text("Info do app") }
                 OutlinedButton(onClick = { showLog = true }) { Text("Diagnóstico (${data.nubankLog.size})") }
-                OutlinedButton(onClick = { csvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "*/*")) }) {
+                OutlinedButton(onClick = pickCsv) {
                     Text("Importar CSV")
                 }
             }
             Gap(4)
-            Muted("Importar CSV: no app do Nubank, exporte a fatura ou o extrato em CSV e escolha o arquivo aqui. Bom para trazer o histórico antigo.")
+            Muted("Importar CSV: no app do Nubank, exporte a fatura ou o extrato em CSV e escolha o arquivo aqui. Traz o histórico e as próximas parcelas.")
         }
 
         // Atualizações

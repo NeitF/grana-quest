@@ -14,6 +14,7 @@ import com.granaquest.logic.Fit
 import com.granaquest.logic.Reminders
 import com.granaquest.logic.Wishes
 import com.granaquest.logic.deleteReminder
+import com.granaquest.logic.expandOldInstallments
 import com.granaquest.logic.reminderDone
 import com.granaquest.logic.reminderUndone
 import com.granaquest.logic.seedReminders
@@ -99,7 +100,7 @@ class WishesTest {
                 Txn(date = at(2027, 1, 10), amount = 70.0, description = "Loja B - Parcela 2/3", categoryId = "compras"),
                 Txn(date = at(2027, 2, 10), amount = 70.0, description = "Loja B - Parcela 3/3", categoryId = "compras"),
             ),
-        )
+        ).expandOldInstallments("2026-12")
         fun room(m: String) = Wishes.room(d, Kind.ESTILO, m, today)
         assertEquals(780.0, room("2026-12"), 0.001)
         assertEquals(780.0, room("2027-01"), 0.001)

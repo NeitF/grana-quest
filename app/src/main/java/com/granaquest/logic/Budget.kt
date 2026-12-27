@@ -47,6 +47,8 @@ data class MonthSummary(
     val fixedCount: Int,
     /** Parte dos fixos que cai em potes de gasto (não de futuro). */
     val fixedSpend: Double,
+    /** Parcelas de compras de meses anteriores (potes de gasto). */
+    val installments: Double = 0.0,
 ) {
     val spendBuckets: List<BucketStatus> get() = buckets.filter { !it.bucket.isFuture }
     val futureBuckets: List<BucketStatus> get() = buckets.filter { it.bucket.isFuture }
@@ -134,7 +136,8 @@ object Budget {
         val buckets = strat.buckets.mapIndexed { i, b ->
             BucketStatus(b, inc * b.percent / 100.0, used[i], pending[i], pendingNames[i])
         }
-        return MonthSummary(m, strat, inc, buckets, monthTx.count { it.needsReview }, fixedTotal, paid, active.size, fixedSpend)
+        return MonthSummary(m, strat, inc, buckets, monthTx.count { it.needsReview }, fixedTotal, paid, active.size, fixedSpend,
+            monthTx.filter { it.fixedId == null && Installments.committed(it) && !Categories.isFuture(kindOf(it)) }.sumOf { it.amount })
     }
 
     /** Tudo o que entrou no pote [bucketId] no mês: a soma de [BucketEntry.amount] é o "usado" do pote. */
@@ -157,11 +160,11 @@ object Budget {
 
     /** Orçamento diário "de base" para gastos variáveis num mês. */
     fun dailyBase(s: MonthSummary): Double =
-        (s.spendLimit - s.fixedSpend) / ym(s.month).lengthOfMonth()
+        (s.spendLimit - s.fixedSpend - s.installments) / ym(s.month).lengthOfMonth()
 
     internal fun variableByDay(d: AppData): Map<LocalDate, Double> =
         d.txns.asSequence()
-            .filter { it.type != TxnType.INCOME && it.fixedId == null && !Categories.isFuture(kindOf(it)) }
+            .filter { it.type != TxnType.INCOME && it.fixedId == null && !Installments.committed(it) && !Categories.isFuture(kindOf(it)) }
             .groupBy { dateOf(it.date) }
             .mapValues { (_, v) -> v.sumOf { signed(it) } }
 

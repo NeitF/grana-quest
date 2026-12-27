@@ -12,6 +12,7 @@ import com.granaquest.data.Txn
 import com.granaquest.data.ingestNubank
 import com.granaquest.logic.Balance
 import com.granaquest.logic.Budget
+import com.granaquest.logic.expandOldInstallments
 import com.granaquest.logic.Trend
 import com.granaquest.logic.closeMonths
 import com.granaquest.logic.deleteSnapshot
@@ -119,7 +120,7 @@ class BalanceTest {
         val csv = base.copy(txns = listOf(
             Txn(date = at(2026, 10, 9), amount = 80.0, description = "Magazine X - Parcela 2/10", categoryId = "compras"),
             Txn(date = at(2026, 11, 9), amount = 80.0, description = "Magazine X - Parcela 3/10", categoryId = "compras"),
-        ))
+        )).expandOldInstallments("2026-11")
         assertEquals(7 * 80.0, Balance.futureInstallments(csv, "2026-11"), 0.01)
         assertEquals(6 * 80.0, Balance.futureInstallments(csv, "2026-12"), 0.01)
     }

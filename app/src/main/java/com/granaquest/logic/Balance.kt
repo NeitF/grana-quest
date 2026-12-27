@@ -44,7 +44,6 @@ data class DraftItem(
 
 /** Balanço patrimonial mês a mês. */
 object Balance {
-    private val parcelaRe = Regex("""(?i)parcela\s+(\d+)\s*/\s*(\d+)""")
 
     private fun round2(v: Double) = (v * 100).roundToLong() / 100.0
 
@@ -91,22 +90,14 @@ object Balance {
         return round2(loose + fixed)
     }
 
-    /** Parcelas de compras já feitas que só vencem depois de [month]. */
+    /** Parcelas de compras feitas até [month] que só vencem depois dele. */
     fun futureInstallments(d: AppData, month: String): Double {
         val end = Budget.ym(month)
-        return d.txns.asSequence()
-            .filter { it.type == TxnType.EXPENSE && Budget.monthOf(it.date) <= month }
-            .mapNotNull { t ->
-                val g = parcelaRe.find(t.description)?.groupValues ?: return@mapNotNull null
-                val i = g[1].toInt()
-                val n = g[2].toInt()
-                // Em que parcela a compra está em [month], mesmo que a fatura mais recente não tenha sido importada.
-                val at = i + ChronoUnit.MONTHS.between(Budget.ym(Budget.monthOf(t.date)), end).toInt()
-                Triple("${FixedMatcher.learnKey(t.description)}|$n|${t.amount.roundToLong()}", (n - at).coerceAtLeast(0), t.amount)
-            }
-            .groupBy { it.first }
-            .values.sumOf { g -> g.minBy { it.second }.let { it.second * it.third } }
-            .let(::round2)
+        return round2(d.txns.filter { t ->
+            val m = Budget.monthOf(t.date)
+            m > month && (Installments.isPlan(t) ||
+                Installments.info(t)?.let { (i, _) -> !Budget.ym(m).minusMonths(i - 1L).isAfter(end) } == true)
+        }.sumOf { it.amount })
     }
 
     /**

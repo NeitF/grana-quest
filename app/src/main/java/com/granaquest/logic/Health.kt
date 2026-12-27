@@ -82,8 +82,8 @@ object Healths {
         val limits = ArrayList<LimitDetail>()
         if (weight > 0) {
             ratios[HealthPart.LIMITES] = s.spendBuckets.sumOf { b ->
-                // Os fixos contam inteiros; só a folga para variáveis acompanha os dias do mês.
-                val fixed = Budget.bucketEntries(d, month, b.bucket.id).filter { it.fixed != null }.sumOf { it.amount }
+                // Fixos e parcelas antigas contam inteiros; só a folga para variáveis acompanha os dias do mês.
+                val fixed = Budget.bucketEntries(d, month, b.bucket.id).filter { it.fixed != null || it.txn?.let(Installments::committed) == true }.sumOf { it.amount }
                 val allowed = minOf(fixed, b.limit) + maxOf(0.0, b.limit - fixed) * pace
                 val ok = when {
                     b.used <= allowed + 0.005 -> 1.0
